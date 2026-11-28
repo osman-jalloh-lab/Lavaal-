@@ -82,6 +82,16 @@ check('the runner names the test files that failed', runner.failedTestFiles('tes
 check('on Windows a local test failure still opens the draft, clearly marked; elsewhere (or OS_RUNNER_STRICT_TESTS=1) it stops', /if \(!platform\.isWin\(\) \|\| env\.OS_RUNNER_STRICT_TESTS === '1'\) \{ say\('error', 'Tests failed; no PR was opened'\); throw e; \}/.test(idx) && /Local tests: ' \+ testsNote/.test(idx));
 check('the builder tests use a junction on Windows (no admin needed)', /'junction'/.test(fs.readFileSync(path.join(root, 'tests/test-os-builder.js'), 'utf8')));
 
+// Pushing and opening the PR (the step the second Windows build stopped at, 28 Nov 2026).
+check('the runner pushes with the GitHub CLI login, not the PC\'s own credential helper', /'-c', 'credential\.helper=', '-c', 'credential\.helper=!gh auth git-credential', 'push'/.test(idx));
+{
+  const why = runner.whyFrom({ stderr: 'remote: Permission denied\nfatal: Authentication failed for https://x:ghp_abcdefghijklmnopqrstuvwxyz0123456789@github.com/a/b.git\nhint: try again\n' });
+  check('a failed push or PR says why on the Build page, with tokens removed', /Authentication failed/.test(why) && !/ghp_abcdefghij/.test(why) && why.length <= 200);
+  check('a failure with no stderr still gives a reason', runner.whyFrom(new Error('command_failed')) === 'command_failed');
+}
+check('the draft PR targets the repo\'s default branch, not a fixed main (SaloneWorks has no main)', /'--jq', '\.default_branch'/.test(idx) && /`base=\$\{base\}`/.test(idx) && !/'base=main'/.test(idx));
+check('the card names push, PR and missing-tool failures in plain words', /Could not push to GitHub from the box/.test(idx) && /could not open the draft PR/.test(idx) && /is not installed or not on PATH on the box/.test(idx));
+
 // The Windows scripts.
 const setup = fs.readFileSync(path.join(root, 'scripts/os-runner/windows/setup-runner.ps1'), 'utf8');
 const start = fs.readFileSync(path.join(root, 'scripts/os-runner/windows/start-runner.ps1'), 'utf8');
