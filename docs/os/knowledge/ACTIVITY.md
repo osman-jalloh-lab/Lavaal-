@@ -4,6 +4,7 @@ What landed on `main` in `osman-jalloh-lab/Lavaal-`, newest first. One line per 
 
 New lines are added by the `os-activity-log` GitHub Action, which opens a draft PR for each merge (it never writes to `main`). Earlier lines below were copied from `git log origin/main --merges` on 26 Nov 2026.
 
+- 28 Nov 2026, 1:11 PM CT · 7da47ad · #175 · OS runner: push with the gh login, PRs into the repo's default branch, say why a push or PR fails
 - 28 Nov 2026, 12:59 PM CT · e1d3edb · #171 · feat(os): hourly repo-status feed (ingest feed, producer script, read-only workflow)
 - 28 Nov 2026, 12:37 PM CT · 1147dde · #173 · OS runner on Windows: tests get the Windows environment, LF checkout, failing tests named
 - 28 Nov 2026, 12:12 PM CT · 9aca97b · #170 · OS runner: works on Windows, with setup and start scripts
