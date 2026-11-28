@@ -75,14 +75,16 @@ function run(cmd, args, options = {}) {
     // With onLine, stdout is an event stream: each whole line goes to onLine and nothing is kept in memory.
     const lines = typeof options.onLine === 'function' ? progress.lineSplitter(options.onLine) : null;
     child.stdout.on('data', (x) => { if (lines) lines.push(x); else out += x; });
-    child.stderr.resume();
+    // Keep the end of stderr so a failure can say why (redacted and clipped before anyone sees it).
+    let errTail = '';
+    child.stderr.on('data', (x) => { errTail = (errTail + x).slice(-2000); });
     const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* gone */ } }, options.timeout || 20 * 60 * 1000);
     child.on('error', () => { clearTimeout(timer); reject(new Error('command_failed')); });
     child.on('close', (code) => {
       clearTimeout(timer);
       if (lines) lines.end();
       if (code === 0 || (options.accept && options.accept.includes(code))) resolve({ code, out: out.trim() });
-      else { const err = new Error('command_failed'); err.out = out; reject(err); }
+      else { const err = new Error('command_failed'); err.out = out; err.stderr = errTail; reject(err); }
     });
   });
 }
@@ -276,10 +278,17 @@ function realAdapter({ env = process.env } = {}) {
       await git(['commit', '-m', `OS builder: ${String(job.objective).slice(0, 60)}`], { cwd: work, timeout });
       const sha = (await git(['rev-parse', 'HEAD'], { cwd: work, timeout })).out;
       say('stage', 'Pushing the branch and opening a draft PR');
-      await git(['push', 'origin', `HEAD:refs/heads/${job.branch}`], { cwd: work, timeout });
+      // Push with the GitHub CLI's login (gh auth), not whatever credential helper the PC has: on Windows the default
+      // helper may want to open a sign-in window that nobody sees, and the push just fails.
+      try {
+        await git(['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', 'push', 'origin', `HEAD:refs/heads/${job.branch}`], { cwd: work, timeout });
+      } catch (e) { say('error', 'Could not push to GitHub: ' + whyFrom(e)); const err = new Error('push_failed'); err.cause = e; throw err; }
       const body = 'Draft from an approved OS builder job. Review before merging; the builder never merges.\n\nLocal tests: ' + testsNote + '.';
-      const pr = await gh(['api', `repos/${job.repo}/pulls`, '-f', `title=OS builder: ${String(job.objective).slice(0, 60)}`, '-f', `head=${job.branch}`, '-f', 'base=main',
-        '-f', `body=${body}`, '-F', 'draft=true', '--jq', '.html_url'], { cwd: work, timeout });
+      let pr;
+      try {
+        pr = await gh(['api', `repos/${job.repo}/pulls`, '-f', `title=OS builder: ${String(job.objective).slice(0, 60)}`, '-f', `head=${job.branch}`, '-f', 'base=main',
+          '-f', `body=${body}`, '-F', 'draft=true', '--jq', '.html_url'], { cwd: work, timeout });
+      } catch (e) { say('error', 'Pushed, but could not open the draft PR: ' + whyFrom(e)); const err = new Error('pr_failed'); err.cause = e; throw err; }
       return { sha, prUrl: pr.out, tests: testsNote };
     },
     async githubGet(endpoint) { return JSON.parse((await gh(['api', endpoint], {})).out); },
@@ -297,6 +306,13 @@ function realAdapter({ env = process.env } = {}) {
     },
     cleanup() { if (dir) fs.rmSync(dir, { recursive: true, force: true }); },
   };
+}
+
+// One short, redacted line saying why a command failed (its last stderr line), for the Build page.
+function whyFrom(e) {
+  const lines = String((e && e.stderr) || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^hint:/i.test(l));
+  const last = lines.length ? lines[lines.length - 1] : (e && e.message) || 'unknown error';
+  return progress.clip(progress.redact(last), 200);
 }
 
 // The test files the safe suite reported as failing ("test-x.js: FAIL"), or pytest's "FAILED path::name" lines.
@@ -434,7 +450,11 @@ async function tick({ env = process.env, fetchImpl = globalThis.fetch, adapter, 
   } catch (e) {
     job.state = 'failed';
     job.result = { sha: '', prUrl: '', verified: false, error: e && e.message === 'codex_not_logged_in' ? 'Codex is not logged in on the box (run codex login)'
-      : e && e.message === 'claude_not_logged_in' ? 'Claude Code is not logged in on the box (run claude, then /login)' : 'execution failed', chargedUsd: charged };
+      : e && e.message === 'claude_not_logged_in' ? 'Claude Code is not logged in on the box (run claude, then /login)'
+      : e && e.message === 'push_failed' ? 'Could not push to GitHub from the box (check gh auth status there; the reason is under What happened)'
+      : e && e.message === 'pr_failed' ? 'Pushed the branch, but could not open the draft PR (the reason is under What happened)'
+      : e && /_not_found$/.test(e.message || '') ? `${e.message.replace(/_not_found$/, '')} is not installed or not on PATH on the box`
+      : 'execution failed', chargedUsd: charged };
   } finally {
     runEnded = true;
     delete job.ask;
@@ -460,4 +480,4 @@ if (require.main === module) {
     .catch(() => { process.stdout.write(JSON.stringify({ state: 'failed' }) + '\n'); process.exitCode = 1; });
 }
 
-module.exports = { failedTestFiles, insideWorktree, safeGlob, activityLine, builderCommand, claudeAuthSource, codexAuthSource, makeDecider, MAX_CARDS, permissionFor, prepareClaudeHome, prepareCodexHome, promptFor, realAdapter, tick, verifyRunEvidence };
+module.exports = { whyFrom, failedTestFiles, insideWorktree, safeGlob, activityLine, builderCommand, claudeAuthSource, codexAuthSource, makeDecider, MAX_CARDS, permissionFor, prepareClaudeHome, prepareCodexHome, promptFor, realAdapter, tick, verifyRunEvidence };
