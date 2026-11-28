@@ -138,7 +138,7 @@ const near = (a, b) => Math.abs(Number(a) - b) < 1e-9;
     check('a reset sets the counted spend and its breakdown to 0 and keeps the added allowance', res.statusCode === 200 && body.budget.spent === 0 && body.budget.detail.chat_real === 0 && body.budget.extra === 50);
   }
   const page = fs.readFileSync(path.join(root, 'api/os/_client/build.js'), 'utf8');
-  check('the Build page shows real spend, estimates and plan builds apart, with a reset', /from real token counts/.test(page) && /\(estimate\)/.test(page) && /\$0 extra/.test(page) && /data-budget-reset/.test(page));
+  check('the Build page shows real spend, estimates and plan builds apart, with a reset', /at real cost/.test(page) && /\(estimate\)/.test(page) && /\$0 extra/.test(page) && /data-budget-reset/.test(page));
 
   results.forEach((r) => console.log(`${r.pass ? 'ok  ' : 'FAIL'} ${r.name}`));
   const failed = results.filter((r) => !r.pass);

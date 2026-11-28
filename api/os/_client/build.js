@@ -135,7 +135,7 @@
     var d = budget.detail || {};
     var cents = function (n) { var v = Number(n || 0); return v > 0 && v < 0.01 ? '<$0.01' : money(v); };
     var rows = [];
-    rows.push('<li><span>Grok and DeepSeek, from real token counts</span><b>' + cents(d.chat_real) + '</b></li>');
+    rows.push('<li><span>Grok, DeepSeek and Hermes, at real cost</span><b>' + cents(d.chat_real) + '</b></li>');
     if (Number(d.chat_est) > 0) rows.push('<li><span>Chat steps with no token count (estimate)</span><b>' + cents(d.chat_est) + '</b></li>');
     if (Number(d.build_est) > 0) rows.push('<li><span>Builds on an API key (estimate)</span><b>' + cents(d.build_est) + '</b></li>');
     var plan = Number(d.build_plan_runs || 0);
