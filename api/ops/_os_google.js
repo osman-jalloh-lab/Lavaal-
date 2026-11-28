@@ -29,6 +29,92 @@ const STATE_TTL_SEC = 600;
 
 let memoryRecord = null;
 
+const dns = require('dns').promises;
+const net = require('net');
+const STATUS_KEY = 'lavaall-os-google-status-v1';
+const SOURCES_KEY = 'lavaall-os-calendars-v1';
+let memoryStatus = { lastError: null, lastOkAt: null };
+let tokenCache = null;
+const icsCache = new Map();
+function extraKey(env, key) { return kvKey(env).replace(KEY, key); }
+function stamp(opts) { return opts && opts.now !== undefined ? (typeof opts.now === 'function' ? opts.now() : opts.now) : Date.now(); }
+function fault(code, status) { const e = new Error(code); e.code = code; e.status = status; return e; }
+function errorInfo(err, route) {
+  const status = Number(err && err.status) || null;
+  let code = err && err.code;
+  if (!code) code = status === 401 ? 'token_rejected' : status === 403 ? (route.startsWith('os/calendar') ? 'calendar_forbidden' : 'gmail_forbidden') : status === 404 ? 'not_found' : status === 429 ? 'rate_limited' : 'unavailable';
+  const messages = {
+    calendar_forbidden: 'Calendar API off or permission not granted. Your Google connection is kept. Check that the Google Calendar API is enabled for the project and that Calendar permission was granted.',
+    gmail_forbidden: 'Gmail API off or permission not granted. Your Google connection is kept. Check that the Gmail API is enabled for the project and that Gmail permission was granted.',
+    token_rejected: 'Google sign-in for the OS has expired or was removed. Use Reconnect Google.',
+    oauth_client_error: "Google rejected the app's sign-in credentials. Ask the site owner to check the OAuth client.",
+    not_found: 'Calendar not found or not shared with this account.',
+    rate_limited: 'Google is rate-limiting requests. Wait a minute and try again.',
+    unavailable: 'Google did not answer. Try again in a minute.',
+    ics_unavailable: 'Calendar feed did not load.',
+  };
+  return { code, status, message: messages[code] || messages.unavailable };
+}
+async function readStatus(env, fetchImpl) {
+  if (!kvOn(env)) return memoryStatus;
+  try { const x = await kv(['GET', extraKey(env, STATUS_KEY)], env, fetchImpl); return x.result ? JSON.parse(x.result) : { lastError: null, lastOkAt: null }; } catch { return { lastError: null, lastOkAt: null }; }
+}
+async function writeStatus(value, env, fetchImpl) {
+  try { if (!kvOn(env)) memoryStatus = value; else await kv(['SET', extraKey(env, STATUS_KEY), JSON.stringify(value)], env, fetchImpl); } catch { /* best effort */ }
+}
+async function clearStatus(env, fetchImpl) {
+  try { if (kvOn(env)) await kv(['DEL', extraKey(env, STATUS_KEY)], env, fetchImpl); else memoryStatus = { lastError: null, lastOkAt: null }; } catch { /* best effort */ }
+}
+async function recordError(err, route, env, fetchImpl, now) {
+  const info = errorInfo(err, route); const old = await readStatus(env, fetchImpl);
+  await writeStatus({ lastError: { ...info, at: now }, lastOkAt: old.lastOkAt || null }, env, fetchImpl);
+  return info;
+}
+async function recordOk(env, fetchImpl, now) {
+  const old = await readStatus(env, fetchImpl);
+  if (old.lastError || !old.lastOkAt) await writeStatus({ lastError: null, lastOkAt: now }, env, fetchImpl);
+}
+function validUrl(value) {
+  try { if (typeof value !== 'string' || value.length > 2000) return null; const u = new URL(value); const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, ''); if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443') || net.isIP(h) || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return null; return u; } catch { return null; }
+}
+async function sources(env, fetchImpl) {
+  let entries; try { if (kvOn(env)) { const v = await kv(['GET', extraKey(env, SOURCES_KEY)], env, fetchImpl); entries = JSON.parse(v.result || 'null'); } } catch { /* default */ }
+  const list = Array.isArray(entries) ? entries.slice(0, 8).map((v) => { if (!v || typeof v !== 'object') return null; const label = clip(v.label, 24); if (!label) return null; if (typeof v.id === 'string' && /^[A-Za-z0-9._%@#+-]{1,200}$/.test(v.id)) return { id: v.id, label }; if (validUrl(v.ics)) return { ics: v.ics, label }; return null; }).filter(Boolean) : [];
+  return list.length ? list : [{ id: 'primary', label: 'LAVAALL' }];
+}
+function publicAddress(address) {
+  let ip = String(address).toLowerCase();
+  if (net.isIP(ip) === 6) { try { ip = new URL(`http://[${ip}]/`).hostname.slice(1, -1); } catch { return false; } }
+  if (ip.startsWith('::ffff:')) { const tail = ip.slice(7); if (net.isIP(tail) === 4) return publicAddress(tail); const parts = tail.split(':'); if (parts.length === 2 && parts.every(x => /^[0-9a-f]{1,4}$/.test(x))) { const n = (parseInt(parts[0], 16) * 65536 + parseInt(parts[1], 16)) >>> 0; return publicAddress([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.')); } return false; }
+  if (net.isIP(ip) === 4) { const a = ip.split('.').map(Number); return !(a[0] === 0 || a[0] === 10 || a[0] === 127 || a[0] >= 224 || (a[0] === 169 && a[1] === 254) || (a[0] === 172 && a[1] >= 16 && a[1] <= 31) || (a[0] === 192 && (a[1] === 168 || (a[1] === 0 && (a[2] === 0 || a[2] === 2)))) || (a[0] === 198 && (a[1] === 18 || a[1] === 19 || (a[1] === 51 && a[2] === 100))) || (a[0] === 203 && a[1] === 0 && a[2] === 113) || (a[0] === 100 && a[1] >= 64 && a[1] <= 127)); }
+  if (net.isIP(ip) !== 6) return false;
+  return !(ip === '::' || ip === '::1' || /^(fc|fd)/.test(ip) || /^fe[89ab]/.test(ip) || /^ff/.test(ip) || /^2001:db8(?::|$)/.test(ip) || /^64:ff9b::/.test(ip) || /^2002:/.test(ip));
+}
+function icsDate(value, zone) {
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?Z?)?$/.exec(value || ''); if (!m) return null;
+  if (!m[4]) return `${m[1]}-${m[2]}-${m[3]}`;
+  const target = Date.UTC(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +(m[6] || 0)); let t = target;
+  if (zone && !value.endsWith('Z')) try { const fmt = new Intl.DateTimeFormat('en-US', { timeZone: zone, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23' }); for (let i=0;i<2;i++) { const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map(x => [x.type,x.value])); t += target - Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second); } } catch { t = target; }
+  try { return new Date(t).toISOString(); } catch { return null; }
+}
+function parseIcs(text) {
+  const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/); const events = []; let item = null;
+  for (const line of lines) { if (line === 'BEGIN:VEVENT') { item = {}; continue; } if (line === 'END:VEVENT') { if (item && item.start) { const id = crypto.createHash('sha256').update(item.uid || JSON.stringify(item)).digest('hex').slice(0, 24); events.push({ id: `ics:${id}`, title: clip(item.title, 200) || '(no title)', where: clip(item.where, 200), start: item.start, end: item.end || item.start, allDay: item.start.length === 10, link: '' }); } item = null; if (events.length >= 400) break; continue; } if (!item) continue; const colon = line.indexOf(':'); if (colon < 0) continue; const head = line.slice(0, colon); const name = head.split(';')[0].toUpperCase(); if (!['SUMMARY','LOCATION','UID','DTSTART','DTEND'].includes(name)) continue; const val = line.slice(colon + 1).replace(/\\([nN,;\\])/g, (_, c) => /[nN]/.test(c) ? '\n' : c); if (name === 'SUMMARY') item.title = val; if (name === 'LOCATION') item.where = val; if (name === 'UID') item.uid = val; if (name === 'DTSTART' || name === 'DTEND') { const zone = /(?:^|;)TZID=([^;:]+)/i.exec(head); item[name === 'DTSTART' ? 'start' : 'end'] = icsDate(val, zone && zone[1]); } }
+  return events;
+}
+async function feed(source, env, fetchImpl, opts, now) {
+  const hash = crypto.createHash('sha256').update(source.ics).digest('hex').slice(0,16); const key = extraKey(env, `lavaall-os-ics-${hash}-v1`); let cached;
+  try { cached = kvOn(env) ? JSON.parse((await kv(['GET', key], env, fetchImpl)).result || 'null') : icsCache.get(key); } catch { /* fetch */ }
+  if (cached && Array.isArray(cached.events) && now - cached.at < 720000) return cached.events;
+  try {
+    let u = validUrl(source.ics); let res;
+    for (let hop = 0; hop <= 3; hop++) { if (!u) throw new Error('feed'); const addresses = await ((opts && opts.lookup) || dns.lookup)(u.hostname, { all: true }); if (!addresses.length || addresses.some(a => !publicAddress(a.address))) throw new Error('feed'); res = await fetchImpl(u.toString(), { redirect: 'manual', signal: AbortSignal.timeout(8000) }); if (res.status >= 300 && res.status < 400) { if (hop === 3) throw new Error('feed'); const location = res.headers.get('location'); u = location ? validUrl(new URL(location, u).toString()) : null; continue; } break; }
+    if (!res || !res.ok || Number(res.headers && res.headers.get('content-length')) > 1048576) throw new Error('feed');
+    let content; if (res.body && res.body.getReader) { const reader = res.body.getReader(); const chunks = []; let size = 0; while (true) { const part = await reader.read(); if (part.done) break; size += part.value.length; if (size > 1048576) { await reader.cancel(); throw new Error('feed'); } chunks.push(Buffer.from(part.value)); } content = Buffer.concat(chunks).toString('utf8'); } else { content = await res.text(); if (Buffer.byteLength(content) > 1048576) throw new Error('feed'); }
+    const value = { at: now, events: parseIcs(content) }; try { if (kvOn(env)) await kv(['SET', key, JSON.stringify(value), 'EX', 900], env, fetchImpl); else icsCache.set(key, value); } catch { /* best effort */ } return value.events;
+  } catch { if (cached && Array.isArray(cached.events)) return cached.events; throw fault('ics_unavailable', null); }
+}
+
 function routeOf(req) {
   const q = queryOf(req);
   const area = String((Array.isArray(q.area) ? q.area[0] : q.area) || '').replace(/^\/+|\/+$/g, '');
@@ -84,17 +170,25 @@ async function writeRecord(rec, env, fetchImpl) {
   else await kv(['DEL', kvKey(env)], env, fetchImpl);
 }
 
-async function accessToken(env, fetchImpl) {
+async function accessToken(env, fetchImpl, opts) {
   const rec = await readRecord(env, fetchImpl);
   if (!rec || !rec.enc) return null;
-  const c = client(env);
-  const res = await fetchImpl('https://oauth2.googleapis.com/token', {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: c.id, client_secret: c.secret, refresh_token: decrypt(rec.enc), grant_type: 'refresh_token' }).toString(),
-  });
+  const key = crypto.createHash('sha256').update(String(rec.at) + rec.enc).digest('hex');
+  const now = stamp(opts);
+  if (tokenCache && tokenCache.key === key && tokenCache.exp > now) return { token: tokenCache.token, record: rec, scope: tokenCache.scope, cached: true };
+  tokenCache = null;
+  const c = client(env); let res;
+  try { res = await fetchImpl('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: c.id, client_secret: c.secret, refresh_token: decrypt(rec.enc), grant_type: 'refresh_token' }).toString() }); } catch { throw fault('unavailable', 502); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.access_token) { const e = new Error('google_token'); e.status = 401; throw e; }
-  return { token: data.access_token, record: rec };
+  if (!res.ok || !data.access_token) {
+    if ((res.status === 400 || res.status === 401) && data.error === 'invalid_grant') throw fault('token_rejected', 401);
+    if (res.status >= 400 && res.status < 500) throw fault('oauth_client_error', 502);
+    throw fault('unavailable', 502);
+  }
+  const scope = typeof data.scope === 'string' ? data.scope : (rec.scopes || []).join(' ');
+  const ttl = Math.min(3000000, (Number(data.expires_in === undefined ? 3300 : data.expires_in) * 1000) - 60000);
+  if (ttl > 0) tokenCache = { key, token: data.access_token, scope, exp: now + ttl };
+  return { token: data.access_token, record: rec, scope, cached: false };
 }
 
 async function google(fetchImpl, token, url, init) {
@@ -105,8 +199,8 @@ async function google(fetchImpl, token, url, init) {
 }
 
 // One JSON line per failure: the event, the route and Google's status code. Never a token, body or address.
-function logEvent(event, route, status) {
-  try { console.warn(JSON.stringify({ type: 'OsGoogle', event, route, status })); } catch { /* logging never breaks a request */ }
+function logEvent(event, route, status, code) {
+  try { console.warn(JSON.stringify({ type: 'OsGoogle', event, route, status, code })); } catch { /* logging never breaks a request */ }
 }
 
 function clip(v, n) { return String(v || '').replace(/[\u0000-\u001F\u007F]+/g, ' ').trim().slice(0, n); }
@@ -163,7 +257,9 @@ async function handleOsGoogle(req, res, opts) {
       const tok = await tokRes.json().catch(() => ({}));
       if (!tokRes.ok || !tok.refresh_token || !tok.access_token) { redirect(res, '/os#inbox', clear); return true; }
       const prof = await google(fetchImpl, tok.access_token, 'https://gmail.googleapis.com/gmail/v1/users/me/profile');
+      tokenCache = null;
       await writeRecord({ email: clip(prof.emailAddress, 160).toLowerCase(), scopes: String(tok.scope || '').split(' ').filter(Boolean), enc: encrypt(tok.refresh_token), at: Date.now() }, env, fetchImpl);
+      await clearStatus(env, fetchImpl);
       redirect(res, '/os#inbox', clear);
       return true;
     }
@@ -176,7 +272,16 @@ async function handleOsGoogle(req, res, opts) {
         json(res, 503, { error: 'store_unavailable', message: 'Could not check the Google connection. Retrying.' });
         return true;
       }
-      json(res, 200, { connected: Boolean(rec && rec.enc), email: rec ? rec.email : '', scopes: rec ? rec.scopes : [], configured: Boolean(c.id && c.secret) });
+      let scopes = rec && Array.isArray(rec.scopes) ? rec.scopes : [];
+      let needsReconnect = false;
+      let tokenSucceeded = false;
+      if (rec && rec.enc) try { const auth = await accessToken(env, fetchImpl, opts); tokenSucceeded = true; scopes = String(auth.scope || '').split(/\s+/).filter(Boolean); } catch (err) { const info = await recordError(err, route, env, fetchImpl, stamp(opts)); needsReconnect = info.code === 'token_rejected'; }
+      const state = await readStatus(env, fetchImpl);
+      if (tokenSucceeded && state.lastError && state.lastError.code === 'token_rejected') { state.lastError = null; await writeStatus(state, env, fetchImpl); }
+      needsReconnect = needsReconnect || Boolean(state.lastError && state.lastError.code === 'token_rejected');
+      const calendar = 'https://www.googleapis.com/auth/calendar';
+      const list = await sources(env, fetchImpl);
+      json(res, 200, { connected: Boolean(rec && rec.enc), email: rec ? rec.email : '', scopes, configured: Boolean(c.id && c.secret), calendar: { granted: [calendar, calendar + '.events', calendar + '.readonly'].some(x => scopes.includes(x)), canAddEvents: [calendar, calendar + '.events'].some(x => scopes.includes(x)) }, needsReconnect, lastError: state.lastError || null, lastOkAt: state.lastOkAt || null, sources: list.map(x => ({ label: x.label, type: x.id ? 'google' : 'ics' })) });
       return true;
     }
 
@@ -187,15 +292,17 @@ async function handleOsGoogle(req, res, opts) {
         try { await fetchImpl(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(decrypt(rec.enc))}`, { method: 'POST' }); } catch { /* forget it anyway */ }
       }
       await writeRecord(null, env, fetchImpl);
+      tokenCache = null;
+      await clearStatus(env, fetchImpl);
       json(res, 200, { ok: true, connected: false });
       return true;
     }
 
-    const auth = await accessToken(env, fetchImpl);
+    const auth = await accessToken(env, fetchImpl, opts);
     if (!auth) { json(res, 409, { error: 'google_not_connected', message: 'Connect Google first.' }); return true; }
 
     if (route === 'os/calendar') {
-      const now = (opts && opts.now) || Date.now();
+      const now = stamp(opts);
       // ?from=<ms>&days=<1..31> for the Day and Week grids; the default is the next 14 days from now.
       const cq = queryOf(req);
       const one = (v) => (Array.isArray(v) ? v[0] : v);
@@ -205,16 +312,33 @@ async function handleOsGoogle(req, res, opts) {
       const timeMin = ranged ? fromMs : now;
       const timeMax = ranged ? fromMs + days * 86400000 : now + 14 * 86400000;
       const params = new URLSearchParams({ timeMin: new Date(timeMin).toISOString(), timeMax: new Date(timeMax).toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: ranged ? '250' : '25' });
-      const data = await google(fetchImpl, auth.token, `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params.toString()}`);
-      const events = (Array.isArray(data.items) ? data.items : []).map((e) => ({
-        id: clip(e.id, 120), title: clip(e.summary, 200) || '(no title)', where: clip(e.location, 200),
-        start: (e.start && (e.start.dateTime || e.start.date)) || '', end: (e.end && (e.end.dateTime || e.end.date)) || '',
-        allDay: Boolean(e.start && e.start.date && !e.start.dateTime), link: /^https:\/\/www\.google\.com\/calendar\//.test(e.htmlLink || '') ? e.htmlLink : '',
+      const list = await sources(env, fetchImpl);
+      let retry;
+      async function refreshed() { if (!retry) { tokenCache = null; retry = accessToken(env, fetchImpl, opts); } return retry; }
+      const results = await Promise.allSettled(list.map(async (source) => {
+        if (source.ics) return (await feed(source, env, fetchImpl, opts, now)).filter(e => Date.parse(e.start) < timeMax && Date.parse(e.end || e.start) >= timeMin).map(e => ({ ...e, calendar: source.label }));
+        const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(source.id)}/events?${params.toString()}`;
+        let data;
+        try { data = await google(fetchImpl, auth.token, url); } catch (err) { if (err.status !== 401 || !auth.cached) throw err; const next = await refreshed(); data = await google(fetchImpl, next.token, url); }
+        return (Array.isArray(data.items) ? data.items : []).map((e) => ({ id: clip(e.id, 120), title: clip(e.summary, 200) || '(no title)', where: clip(e.location, 200), start: (e.start && (e.start.dateTime || e.start.date)) || '', end: (e.end && (e.end.dateTime || e.end.date)) || '', allDay: Boolean(e.start && e.start.date && !e.start.dateTime), link: /^https:\/\/www\.google\.com\/calendar\//.test(e.htmlLink || '') ? e.htmlLink : '', calendar: source.label }));
       }));
-      json(res, 200, { connected: true, email: auth.record.email, events });
+      const failures = results.map((r, i) => r.status === 'rejected' ? { label: list[i].label, err: r.reason, info: errorInfo(r.reason, route) } : null).filter(Boolean);
+      if (failures.length === list.length) { const chosen = failures.find(x => x.info.code === 'token_rejected') || failures[0]; throw chosen.err; }
+      if (failures.length) { const chosen = failures.find(x => x.info.code === 'token_rejected') || failures[0]; await recordError(chosen.err, route, env, fetchImpl, now); } else await recordOk(env, fetchImpl, now);
+      let events = results.flatMap(r => r.status === 'fulfilled' ? r.value : []).sort((a, b) => Date.parse(a.start) - Date.parse(b.start) || a.calendar.localeCompare(b.calendar));
+      if (!ranged) events = events.slice(0, 25);
+      json(res, 200, { connected: true, email: auth.record.email, events, errors: failures.map(x => ({ label: x.label, code: x.info.code, message: x.info.message })) });
       return true;
     }
 
+    async function googleWithRetry(url, init) {
+      try { return await google(fetchImpl, auth.token, url, init); } catch (err) {
+        if (err.status !== 401 || !auth.cached) throw err;
+        tokenCache = null;
+        const next = await accessToken(env, fetchImpl, opts);
+        return google(fetchImpl, next.token, url, init);
+      }
+    }
     if (method !== 'POST') { json(res, 405, { error: 'method_not_allowed' }); return true; }
     const body = readBody(req) || {};
 
@@ -222,7 +346,7 @@ async function handleOsGoogle(req, res, opts) {
       const title = clip(body.title, 200);
       const start = Date.parse(body.start); const end = Date.parse(body.end);
       if (!title || !Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 14 * 86400000) { json(res, 400, { error: 'invalid_event' }); return true; }
-      const ev = await google(fetchImpl, auth.token, 'https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none', {
+      const ev = await googleWithRetry('https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ summary: title, location: clip(body.where, 200) || undefined, start: { dateTime: new Date(start).toISOString() }, end: { dateTime: new Date(end).toISOString() } }),
       });
@@ -234,7 +358,7 @@ async function handleOsGoogle(req, res, opts) {
       const to = clip(body.to, 200); const subject = clip(body.subject, 200); const text = String(body.text || '').slice(0, 20000);
       if (!EMAIL_RE.test(to) || !subject || !text.trim()) { json(res, 400, { error: 'invalid_draft' }); return true; }
       const mime = [`To: ${to}`, `Subject: ${subject}`, 'Content-Type: text/plain; charset=UTF-8', 'MIME-Version: 1.0', '', text].join('\r\n');
-      const d = await google(fetchImpl, auth.token, 'https://gmail.googleapis.com/gmail/v1/users/me/drafts', {
+      const d = await googleWithRetry('https://gmail.googleapis.com/gmail/v1/users/me/drafts', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: { raw: Buffer.from(mime, 'utf8').toString('base64url') } }),
       });
@@ -242,22 +366,15 @@ async function handleOsGoogle(req, res, opts) {
       return true;
     }
   } catch (err) {
-    // Say what went wrong in plain words, from Google's status code. Never echo Google's body or a token.
-    const status = err && err.status;
-    logEvent(err && err.message === 'kv' ? 'store_unavailable' : 'google_error', route, status || null);
-    const api = route.startsWith('os/calendar') ? 'Google Calendar API' : 'Gmail API';
-    const message = status === 401 ? 'Google sign-in for the OS has expired or was removed. Disconnect, then Connect Google again.'
-      : status === 403 ? `Google refused access. Check that the ${api} is enabled in your Google Cloud project, then Disconnect and Connect Google again so it asks for ${route.startsWith('os/calendar') ? 'Calendar' : 'Gmail'} permission.`
-        : status === 404 ? 'Google could not find that calendar or mailbox for this account.'
-          : status === 429 ? 'Google is rate-limiting requests. Wait a minute and try again.'
-            : 'Google did not answer. Try again in a minute.';
-    json(res, 502, { error: 'google_unavailable', status: status || null, message });
+    const info = await recordError(err, route, env, fetchImpl, stamp(opts));
+    logEvent(err && err.message === 'kv' ? 'store_unavailable' : 'google_error', route, info.status, info.code);
+    json(res, 502, { error: 'google_unavailable', status: info.status, message: info.message, code: info.code, reconnect: info.code === 'token_rejected' });
     return true;
   }
   json(res, 404, { error: 'not_found' });
   return true;
 }
 
-function resetOsGoogle() { memoryRecord = null; }
+function resetOsGoogle() { memoryRecord = null; memoryStatus = { lastError: null, lastOkAt: null }; tokenCache = null; icsCache.clear(); }
 
 module.exports = { CALLBACK_PATH, SCOPES, accessToken, decrypt, encrypt, handleOsGoogle, readRecord, resetOsGoogle, routeOf };

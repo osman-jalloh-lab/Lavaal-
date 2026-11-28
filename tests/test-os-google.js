@@ -74,10 +74,13 @@ async function call(w, route, req, extra) {
   check('a mismatched state stores nothing', bad.res.statusCode === 302 && w.kv.size === 0);
   const other = await call(w, 'os/gmail/callback', { headers: { cookie: 'lavaall_os_google=' + cookie }, query: { area: 'os/gmail/callback', state: loc.searchParams.get('state'), code: 'c' } }, { session: { email: 'someone-else@example.com' } });
   check('a different signed-in person cannot finish the connection', w.kv.size === 0 && other.res.statusCode === 302);
+  w.kv.set('lavaall-os-google-status-v1', JSON.stringify({ lastError: { code: 'token_rejected' }, lastOkAt: 42 }));
   const ok = await call(w, 'os/gmail/callback', { headers: { cookie: 'lavaall_os_google=' + cookie }, query: { area: 'os/gmail/callback', state: loc.searchParams.get('state'), code: 'c' } });
   const stored = w.kv.get('lavaall-os-google-v1') || '';
   check('the callback stores the account and an ENCRYPTED refresh token, then returns to Inbox', ok.res.statusCode === 302 && ok.res.headers.location === '/os#inbox' && /support@lavaall\.com/.test(stored) && !stored.includes(REFRESH) && g.decrypt(JSON.parse(stored).enc) === REFRESH);
+  check('reconnect callback clears the stored status', !w.kv.has('lavaall-os-google-status-v1'));
   const st = await call(w, 'os/google/status');
+  check('reconnect status has no last error', st.res.body.lastError === null);
   check('status shows the connected account and never a token', st.res.body.connected === true && st.res.body.email === 'support@lavaall.com' && !st.res.raw.includes(REFRESH) && !st.res.raw.includes('enc'));
 
   const cal = await call(w, 'os/calendar');
@@ -96,7 +99,7 @@ async function call(w, route, req, extra) {
   await call(w403, 'os/google/connect');
   w403.kv.set('lavaall-os-google-v1', w.kv.get('lavaall-os-google-v1'));
   const forbidden = await call(w403, 'os/calendar');
-  check('a 403 from Google explains how to fix it, without echoing Google', forbidden.res.statusCode === 502 && /Google Calendar API is enabled/.test(forbidden.res.body.message) && !/has not been used/.test(forbidden.res.raw));
+  check('a 403 from Google explains how to fix it, without echoing Google', forbidden.res.statusCode === 502 && forbidden.res.body.message.startsWith('Calendar API off or permission not granted.') && !/Disconnect/.test(forbidden.res.body.message) && !/has not been used/.test(forbidden.res.raw));
 
   const off = await call(w, 'os/google/disconnect', { method: 'POST' });
   check('disconnect revokes at Google and forgets the token', off.res.body.connected === false && !w.kv.has('lavaall-os-google-v1') && w.calls.some((c) => /oauth2\.googleapis\.com\/revoke/.test(c.url)));

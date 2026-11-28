@@ -29,8 +29,18 @@
       return '<div class="card gconn"><div><b>Connect Google</b><p class="note">Sign in as support@lavaall.com to read its inbox, write Gmail drafts and see or add calendar events. Nothing is ever sent from the OS.</p></div>' +
         '<a class="btn pri" href="/ops/os/google/connect">Connect Google</a></div>';
     }
-    return '<div class="card gconn"><div><b>Google connected</b><p class="note">' + esc(status.email || '') + ' · Gmail read and drafts, Calendar</p></div>' +
-      '<button type="button" class="btn" data-gdisconnect="1">Disconnect</button></div>';
+    var reconnect = '<a class="btn pri" href="/ops/os/google/connect">Reconnect Google</a>';
+    var disconnect = '<button type="button" class="btn" data-gdisconnect="1">Disconnect</button>';
+    if (status.needsReconnect) {
+      return '<div class="card gconn"><div><b>Google sign-in expired</b><p class="note">' + esc((status.lastError && status.lastError.message) || 'Use Reconnect Google to sign in again.') + '</p></div>' + reconnect + disconnect + '</div>';
+    }
+    var missing = status.calendar && status.calendar.granted === false;
+    if (missing || (status.lastError && status.lastError.code === 'calendar_forbidden')) {
+      var hint = 'Calendar API off or permission not granted. Check the Google Cloud project and the Calendar permission; the connection is kept.';
+      return '<div class="card gconn"><div><b>Connected, Calendar not enabled</b><p class="note">' + esc(hint) + (missing ? ' Tick Calendar when reconnecting.' : '') + '</p></div>' + (missing ? reconnect : '') + disconnect + '</div>';
+    }
+    var labels = Array.isArray(status.sources) && status.sources.length > 1 ? ' · ' + status.sources.map(function (source) { return esc(source.label || ''); }).join(', ') : '';
+    return '<div class="card gconn"><div><b>Google connected</b><p class="note">' + esc(status.email || '') + ' · Gmail read and drafts, Calendar' + labels + '</p></div>' + disconnect + '</div>';
   }
   OS.googlePanel = panel;
   OS.setGoogleStatus = function (s) { status = s; };
@@ -169,7 +179,7 @@
         var w = 100 / x.lanes;
         var link = safeLink(x.e);
         var past = x.en <= now, live = x.s <= now && x.en > now;
-        var inner = '<b>' + esc(x.e.title) + '</b><span>' + esc(hm(x.s) + ' – ' + hm(x.en)) + (x.e.where ? ' · ' + esc(x.e.where) : '') + '</span>';
+        var inner = '<b>' + esc(x.e.title) + '</b><span>' + esc(hm(x.s) + ' – ' + hm(x.en)) + (x.e.where ? ' · ' + esc(x.e.where) : '') + (x.e.calendar ? ' · ' + esc(x.e.calendar) : '') + '</span>';
         var style = 'top:' + top.toFixed(1) + 'px;height:' + Math.max(20, bottom - top - 2).toFixed(1) + 'px;left:calc(' + (x.lane * w).toFixed(2) + '% + 2px);width:calc(' + w.toFixed(2) + '% - 4px)';
         var cls = 'cal-ev' + (past ? ' past' : '') + (live ? ' live' : '');
         return link ? '<a class="' + cls + '" style="' + style + '" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">' + inner + '</a>'
@@ -177,7 +187,7 @@
       }).join('');
       var nowLine = isToday ? '<div class="cal-now" data-nowline="1" style="top:' + (((now - d0) / 3600000 - first) * HOUR_PX).toFixed(1) + 'px"></div>' : '';
       cols.push({ head: '<div class="cal-dh' + (isToday ? ' today' : '') + '">' + esc(dayLabel(d0)) + '</div>',
-        allday: '<div class="cal-ad">' + allday.map(function (x) { return '<span class="cal-adev">' + esc(x.e.title) + '</span>'; }).join('') + '</div>',
+        allday: '<div class="cal-ad">' + allday.map(function (x) { return '<span class="cal-adev">' + esc(x.e.title) + (x.e.calendar ? ' · ' + esc(x.e.calendar) : '') + '</span>'; }).join('') + '</div>',
         body: '<div class="cal-col' + (isToday ? ' today' : '') + '" data-day="' + d0 + '" style="height:' + height + 'px">' + blocks + nowLine + '</div>' });
     }
     var anyAllDay = all.some(function (x) { return x.e.allDay; });
@@ -211,7 +221,7 @@
     return head + nowNextHtml(list, now) + list.slice(0, 5).map(function (e) {
       var ms = Date.parse(e.start);
       var soon = ms > now && ms - now < DAYMS && !e.allDay ? '<span class="cal-soon">' + esc(until(ms, now)) + '</span>' : '';
-      return '<div class="cal-row"><span class="cal-when num">' + esc(when(e)) + '</span><span class="cal-title">' + esc(e.title) + '</span>' + soon + '</div>';
+      return '<div class="cal-row"><span class="cal-when num">' + esc(when(e)) + '</span><span class="cal-title">' + esc(e.title) + (e.calendar ? ' · ' + esc(e.calendar) : '') + '</span>' + soon + '</div>';
     }).join('');
   }
   OS.homeCalendarHtml = homeCal;
