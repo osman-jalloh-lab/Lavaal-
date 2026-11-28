@@ -23,6 +23,7 @@ const builder = require('../../api/ops/_os_builder');
 const { UNTRUSTED_BEGIN, UNTRUSTED_END } = require('../../api/ops/_untrusted');
 const progress = require('./progress');
 const platform = require('./platform');
+const costs = require('../../api/ops/_os_costs');
 const { runClaudeSession } = require('./claude-session');
 
 const SHA = /^[a-f0-9]{40}$/;
@@ -118,6 +119,22 @@ function claudeAuthSource(env) {
   const home = platform.homeOf(e);
   return home ? path.join(home, '.claude', '.credentials.json') : '';
 }
+// How a build is paid for. 'plan': Osman's own Claude Code (claude.ai) or Codex (ChatGPT) login, so a run costs
+// nothing extra and is never charged against the money budget. 'api': a pay-per-use API key, charged the flat run
+// estimate. The login files are read here only to tell which kind they are; nothing from them is logged or sent.
+// OS_RUNNER_CLAUDE_BILLING / OS_RUNNER_CODEX_BILLING (plan|api) override. Unknown means 'api' (never under-count).
+function billingFor(job, env) {
+  const e = env || {};
+  const exec = job && job.executor === 'claude' ? 'claude' : 'codex';
+  const forced = String(e[exec === 'claude' ? 'OS_RUNNER_CLAUDE_BILLING' : 'OS_RUNNER_CODEX_BILLING'] || '').toLowerCase();
+  if (forced === 'plan' || forced === 'api') return forced;
+  let login = null;
+  try { login = JSON.parse(fs.readFileSync(exec === 'claude' ? claudeAuthSource(e) : codexAuthSource(e), 'utf8')); } catch { login = null; }
+  if (!login || typeof login !== 'object') return 'api';
+  if (exec === 'claude') return login.claudeAiOauth && typeof login.claudeAiOauth === 'object' ? 'plan' : 'api';
+  return login.tokens && typeof login.tokens === 'object' && !login.OPENAI_API_KEY ? 'plan' : 'api';
+}
+
 function prepareClaudeHome(env, home) {
   const src = claudeAuthSource(env);
   let stat = null;
@@ -250,7 +267,15 @@ function realAdapter({ env = process.env } = {}) {
       if (typeof onCodexStart === 'function') await onCodexStart();
       const [bin, args, input] = builderCommand(job);
       const builderEnv = Object.assign({}, runtime, platform.isolatedHome(home), { CODEX_HOME: path.join(home, '.codex') });
-      const onLine = (line) => progress.progressFromLine(job.executor === 'claude' ? 'claude' : 'codex', line, work).forEach((i) => say(i.kind, i.text));
+      // Claude's final "result" event carries what the run would cost at API prices (total_cost_usd). Kept for the
+      // budget page as information: on a plan login it is not money spent.
+      let apiEquivalentUsd = null;
+      const onLine = (line) => {
+        if (job.executor === 'claude' && /"type"\s*:\s*"result"/.test(line)) {
+          try { const ev = JSON.parse(line); if (Number.isFinite(ev.total_cost_usd)) apiEquivalentUsd = ev.total_cost_usd; } catch { /* not JSON */ }
+        }
+        progress.progressFromLine(job.executor === 'claude' ? 'claude' : 'codex', line, work).forEach((i) => say(i.kind, i.text));
+      };
       if (job.executor === 'claude') {
         const cb = platform.binFor(bin, env);
         await runClaudeSession({ bin: cb.cmd, args: [...cb.pre, ...args], prompt: input, cwd: work, timeout, env: builderEnv, onLine, decide: makeDecider({ cwd: work, say, ask }) });
@@ -274,7 +299,7 @@ function realAdapter({ env = process.env } = {}) {
       }
       await git(['add', '-A'], { cwd: work, timeout });
       const changed = await git(['diff', '--cached', '--quiet'], { cwd: work, timeout, accept: [1] });
-      if (changed.code !== 1) return { sha: '', prUrl: '', tests: 'passed; no changes' };
+      if (changed.code !== 1) return { sha: '', prUrl: '', tests: 'passed; no changes', apiEquivalentUsd };
       await git(['commit', '-m', `OS builder: ${String(job.objective).slice(0, 60)}`], { cwd: work, timeout });
       const sha = (await git(['rev-parse', 'HEAD'], { cwd: work, timeout })).out;
       say('stage', 'Pushing the branch and opening a draft PR');
@@ -292,7 +317,7 @@ function realAdapter({ env = process.env } = {}) {
         pr = await gh(['api', `repos/${job.repo}/pulls`, '-f', `title=OS builder: ${String(job.objective).slice(0, 60)}`, '-f', `head=${job.branch}`, '-f', `base=${base}`,
           '-f', `body=${body}`, '-F', 'draft=true', '--jq', '.html_url'], { cwd: work, timeout });
       } catch (e) { say('error', 'Pushed, but could not open the draft PR: ' + whyFrom(e)); const err = new Error('pr_failed'); err.cause = e; throw err; }
-      return { sha, prUrl: pr.out, tests: testsNote };
+      return { sha, prUrl: pr.out, tests: testsNote, apiEquivalentUsd };
     },
     async githubGet(endpoint) { return JSON.parse((await gh(['api', endpoint], {})).out); },
     async recordActivity(job, line) {
@@ -375,15 +400,17 @@ async function tick({ env = process.env, fetchImpl = globalThis.fetch, adapter, 
     await save();
     return job;
   }
-  // The cap check again with this job's own estimate (an Opus run is charged more than a Codex or Sonnet run).
+  // The cap check again with this job's own estimate (an Opus run is charged more than a Codex or Sonnet run). A build on
+  // Osman's own plan login costs nothing extra, so the money budget never pauses it.
+  const billing = billingFor(job, env);
   const cap = builder.capCheck(env, spent, { executor, model }, extra);
-  if (!cap.ok && cap.error === 'needs_ok') {
+  if (!cap.ok && cap.error === 'needs_ok' && billing === 'api') {
     // Over this month's budget: pause and ask Osman. The job stays queued (claim dropped) and runs once he says yes.
     await builder.holdForOk(env, call, cap, `${executor === 'claude' ? 'Claude ' + model : 'Codex'} build: ${String(job.objective).slice(0, 80)}`, now());
     try { await call(['DEL', builder.jobKey(env, job.id) + ':claim']); } catch { /* expires */ }
     return { state: 'waiting_ok', id: job.id, spent: cap.spent, allowance: cap.allowance };
   }
-  if (!cap.ok) return { state: 'refused', error: cap.error, id: job.id };
+  if (!cap.ok && cap.error !== 'needs_ok') return { state: 'refused', error: cap.error, id: job.id };
   const a = adapter || realAdapter({ env });
   job.state = 'running';
   await save();
@@ -430,10 +457,14 @@ async function tick({ env = process.env, fetchImpl = globalThis.fetch, adapter, 
   // Charge the flat run estimate when Codex is about to start (once), whatever happens after. If an adapter ever
   // reports a real cost above the estimate, the difference is charged too.
   let charged = 0;
+  let started = false;
   const charge = async () => {
-    if (charged) return;
+    if (started) return;
+    started = true;
+    if (billing === 'plan') { await costs.record(call, env, 'build_plan_runs', 1, now()); return; }
     charged = cap.next;
     await call(['INCRBYFLOAT', builder.monthKey(env, now()), String(cap.next)]);
+    await costs.record(call, env, 'build_est', cap.next, now());
   };
   try {
     const out = await a.execute(job, timeout, charge, report, ask);
@@ -450,6 +481,11 @@ async function tick({ env = process.env, fetchImpl = globalThis.fetch, adapter, 
     }
     if (charged && out && Number.isFinite(out.costUsd) && out.costUsd > charged) await call(['INCRBYFLOAT', builder.monthKey(env, now()), String(out.costUsd - charged)]);
     if (charged) job.result.chargedUsd = Math.max(charged, out && Number.isFinite(out.costUsd) ? out.costUsd : 0);
+    job.result.billing = billing;
+    if (billing === 'plan') {
+      job.result.chargedUsd = 0;
+      if (started && out && Number.isFinite(out.apiEquivalentUsd)) { job.result.apiEquivalentUsd = out.apiEquivalentUsd; await costs.record(call, env, 'build_plan_equiv', out.apiEquivalentUsd, now()); }
+    }
   } catch (e) {
     job.state = 'failed';
     job.result = { sha: '', prUrl: '', verified: false, error: e && e.message === 'codex_not_logged_in' ? 'Codex is not logged in on the box (run codex login)'
@@ -483,4 +519,4 @@ if (require.main === module) {
     .catch(() => { process.stdout.write(JSON.stringify({ state: 'failed' }) + '\n'); process.exitCode = 1; });
 }
 
-module.exports = { whyFrom, failedTestFiles, insideWorktree, safeGlob, activityLine, builderCommand, claudeAuthSource, codexAuthSource, makeDecider, MAX_CARDS, permissionFor, prepareClaudeHome, prepareCodexHome, promptFor, realAdapter, tick, verifyRunEvidence };
+module.exports = { billingFor, whyFrom, failedTestFiles, insideWorktree, safeGlob, activityLine, builderCommand, claudeAuthSource, codexAuthSource, makeDecider, MAX_CARDS, permissionFor, prepareClaudeHome, prepareCodexHome, promptFor, realAdapter, tick, verifyRunEvidence };

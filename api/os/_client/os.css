@@ -760,3 +760,6 @@
 /* direct answers on the Build page: a question or research gets its answer on the card, full width */
 .os-root .px-steps.px-talk{grid-auto-flow:row}
 .os-root .px-answer{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13.5px;line-height:21px;color:var(--text);margin-top:6px;max-height:520px;overflow:auto}
+/* budget breakdown: real spend vs estimates vs builds on Osman's own plans */
+.os-root .bx-spend{list-style:none;margin:12px 0 6px;padding:0;display:grid;gap:6px;font-size:12.5px}
+.os-root .bx-spend li{display:flex;justify-content:space-between;gap:10px;color:var(--muted)}.os-root .bx-spend b{color:var(--text);font-weight:600;white-space:nowrap}

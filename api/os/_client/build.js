@@ -130,6 +130,18 @@
     } else if (budget.warn) {
       html += '<p class="note bx-warn">Over 80% used. I will ask before going past it.</p>';
     }
+    // Where it went: real token-priced spend first, then estimates, then builds on Osman's own plans (no extra cost).
+    var d = budget.detail || {};
+    var cents = function (n) { var v = Number(n || 0); return v > 0 && v < 0.01 ? '<$0.01' : money(v); };
+    var rows = [];
+    rows.push('<li><span>Grok and DeepSeek, from real token counts</span><b>' + cents(d.chat_real) + '</b></li>');
+    if (Number(d.chat_est) > 0) rows.push('<li><span>Chat steps with no token count (estimate)</span><b>' + cents(d.chat_est) + '</b></li>');
+    if (Number(d.build_est) > 0) rows.push('<li><span>Builds on an API key (estimate)</span><b>' + cents(d.build_est) + '</b></li>');
+    var plan = Number(d.build_plan_runs || 0);
+    rows.push('<li><span>Builds on your Claude and Codex plans: ' + plan + (plan === 1 ? ' run' : ' runs') +
+      (Number(d.build_plan_equiv) > 0 ? ' (' + cents(d.build_plan_equiv) + ' at API prices)' : '') + '</span><b>$0 extra</b></li>');
+    html += '<ul class="bx-spend">' + rows.join('') + '</ul>' +
+      '<p class="note">Counts start from when real tracking began. <button class="linkbtn" type="button" data-budget-reset="1">Reset this month\'s count</button></p>';
     return html;
   }
   function teamHtml() {
@@ -337,6 +349,13 @@
           .then(function () { say(root, 'Retrying. Keep this page open while it runs.'); return loadAll(root); })
           .then(function () { tickPlans(root); })
           .catch(function (err) { say(root, 'Could not retry: ' + err.message.replace(/_/g, ' ') + '.'); });
+        return;
+      }
+      var reset = t.closest('[data-budget-reset]');
+      if (reset) {
+        if (!window.confirm('Set this month\'s counted spend back to $0? Use this once to clear the old flat estimates. Your added allowance stays.')) return;
+        builderApi('POST', '/budget', { reset: 'month' }).then(function () { return loadAll(root); })
+          .catch(function (err) { say(root, 'Could not reset: ' + err.message.replace(/_/g, ' ') + '.'); });
         return;
       }
       var bud = t.closest('[data-budget]');
