@@ -46,7 +46,9 @@ const kinds = (p) => p.steps.map((s) => `${s.kind}:${s.agent}`).join(' > ');
   check('a typo fix: DeepSeek specs it, Codex builds it', kinds(pm.planGoal('Fix the typo in the LAVAALL footer')) === 'design:deepseek > build:codex');
   check('everyday code: Claude Sonnet builds', /build:claude-sonnet$/.test(kinds(pm.planGoal('Add a contact form to the LAVAALL site'))));
   check('research only: Grok', kinds(pm.planGoal('Research competitors for SalonWeb in Freetown')) === 'research:grok');
-  check('writing only: DeepSeek drafts, nothing is built', kinds(pm.planGoal('Write a launch email for SaloneHire')) === 'draft:deepseek');
+  check('writing only: Hermes drafts, nothing is built', kinds(pm.planGoal('Write a launch email for SaloneHire')) === 'draft:hermes');
+  const noHermes = { hasKey: (h) => h !== 'hermes' };
+  check('writing with no OpenRouter key: DeepSeek drafts instead', kinds(pm.planGoal('Write a launch email for SaloneHire', noHermes)) === 'draft:deepseek');
   check('no xAI key: DeepSeek researches instead', pm.planGoal('Research market trends', { hasKey: (h) => h !== 'grok' }).steps[0].agent === 'deepseek');
   check('no DeepSeek key: Codex chat writes the spec', pm.planGoal('Fix a bug in the chat', { hasKey: (h) => h !== 'deepseek' }).steps[0].agent === 'codex-chat');
   const three = pm.planGoals(['fix a bug in the OS chat', 'fix the typo in the footer', 'fix the button colour']);
@@ -202,8 +204,10 @@ const kinds = (p) => p.steps.map((s) => `${s.kind}:${s.agent}`).join(' > ');
 
   // Questions get answers, not a pipeline or a PR (Osman, 28 Nov 2026).
   check('ask: research with nothing to build is one Grok step, no build, no PR', kinds(pm.planGoal('research competitors for SaloneHire')) === 'research:grok');
-  check('ask: a plain question is one direct answer', kinds(pm.planGoal('what is the SaloneHire launch date?')) === 'answer:deepseek' && kinds(pm.planGoal('Is Grok part of the three agents?')) === 'answer:deepseek');
-  check('ask: writing is one DeepSeek draft', kinds(pm.planGoal('write a LinkedIn post for SaloneHire')) === 'draft:deepseek');
+  check('ask: a plain question is one direct answer, from Hermes', kinds(pm.planGoal('what is the SaloneHire launch date?')) === 'answer:hermes' && kinds(pm.planGoal('Is Grok part of the three agents?')) === 'answer:hermes');
+  check('ask: with no OpenRouter key DeepSeek answers, then Codex chat', kinds(pm.planGoal('what is the SaloneHire launch date?', { hasKey: (h) => h !== 'hermes' })) === 'answer:deepseek'
+    && kinds(pm.planGoal('what is the SaloneHire launch date?', { hasKey: (h) => h === 'codex' })) === 'answer:codex-chat');
+  check('ask: writing is one Hermes draft', kinds(pm.planGoal('write a LinkedIn post for SaloneHire')) === 'draft:hermes');
   check('ask: building still runs the full pipeline', /build:/.test(kinds(pm.planGoal('build a pricing page for salonehire.com'))) && /build:codex/.test(kinds(pm.planGoal('fix the footer typo on lavaall.com'))));
   {
     const rp = pm.planGoal('research competitors for SaloneHire');
@@ -240,6 +244,18 @@ const kinds = (p) => p.steps.map((s) => `${s.kind}:${s.agent}`).join(' > ');
     const g420 = body.reasoning_effort;
     await harness.runHarness('deepseek', 'deepseek-chat', { system: 's', user: 'u' }, { DEEPSEEK_API_KEY: 'x' }, capture);
     check('grok: 4.5 to 4.9 are asked for low reasoning effort so they answer inside the time box; others are not', g47 === 'low' && g420 === undefined && body.reasoning_effort === undefined);
+  }
+  {
+    const harness = require(path.join(root, 'api/ops/_harness_chat.js'));
+    const costs = require(path.join(root, 'api/ops/_os_costs.js'));
+    let sent, url;
+    const or = async (u, i) => { url = u; sent = JSON.parse(i.body); const j = { choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 1200, completion_tokens: 300, cost: 0.00213 } }; return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => j, text: async () => JSON.stringify(j) }; };
+    const out = await harness.runHarness('hermes', harness.modelFor('hermes', '', {}), { system: 's', user: 'u' }, { OPENROUTER_API_KEY: 'k' }, or);
+    check('hermes: hosted on OpenRouter, Hermes 4 405B by default, HERMES_MODEL overrides', url === 'https://openrouter.ai/api/v1/chat/completions' && sent.model === 'nousresearch/hermes-4-405b' && harness.modelFor('hermes', '', { HERMES_MODEL: 'nousresearch/hermes-4-70b' }) === 'nousresearch/hermes-4-70b');
+    check('hermes: OpenRouter is asked for the billed cost, and the meter uses that exact amount', sent.usage && sent.usage.include === true && out.usage.billedUsd === 0.00213 && costs.costFromUsage('hermes', 'nousresearch/hermes-4-405b', out.usage) === 0.00213);
+    check('hermes: with no billed amount the published price is used ($1 in, $3 out per 1M)', costs.costFromUsage('hermes', 'nousresearch/hermes-4-405b', { inputTokens: 1000000, outputTokens: 0 }) === 1);
+    check('hermes: no OpenRouter key means no call', (await harness.runHarness('hermes', 'nousresearch/hermes-4-405b', { system: 's', user: 'u' }, {}, or)).error === 'key_missing');
+    check('hermes: on the team, in Check now, and with its own colour', /id: 'hermes'/.test(page) && /'hermes', 'codex-chat'\]\.map/.test(fs.readFileSync(path.join(root, 'api/ops/_os_pm.js'), 'utf8')) && /--ag-hermes/.test(fs.readFileSync(path.join(root, 'api/os/_client/os.css'), 'utf8')));
   }
   check('the Build page shows a direct answer on the card, with no repo or branch', /px-answer/.test(page) && /an answer, no code and no PR/.test(page));
 
