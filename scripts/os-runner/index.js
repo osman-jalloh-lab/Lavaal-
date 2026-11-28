@@ -82,7 +82,7 @@ function run(cmd, args, options = {}) {
       clearTimeout(timer);
       if (lines) lines.end();
       if (code === 0 || (options.accept && options.accept.includes(code))) resolve({ code, out: out.trim() });
-      else reject(new Error('command_failed'));
+      else { const err = new Error('command_failed'); err.out = out; reject(err); }
     });
   });
 }
@@ -238,7 +238,8 @@ function realAdapter({ env = process.env } = {}) {
       const clone = path.join(dir, 'repo');
       work = path.join(dir, 'worktree');
       say('stage', 'Getting a fresh copy of the repo');
-      await git(['clone', '--no-checkout', '--', `https://github.com/${job.repo}.git`, clone], { timeout });
+      // Exactly the bytes in the repository (no Windows line-ending conversion), so tests see what CI sees.
+      await git(['-c', 'core.autocrlf=false', 'clone', '--no-checkout', '--config', 'core.autocrlf=false', '--', `https://github.com/${job.repo}.git`, clone], { timeout });
       await git(['-C', clone, 'worktree', 'add', '-b', job.branch, work, 'origin/HEAD'], { timeout });
       const home = path.join(dir, 'codex-home');
       fs.mkdirSync(home, { mode: 0o700 });
@@ -256,10 +257,19 @@ function realAdapter({ env = process.env } = {}) {
       }
       say('stage', 'Running the tests');
       const tests = job.repo === 'osman-jalloh-lab/Lavaal-' ? [process.execPath, ['tests/run-safe-suite.js']] : platform.pythonCmd();
+      let testsNote = 'passed';
       try {
         await run(tests[0], tests[1], { cwd: work, timeout, binEnv: env, env: Object.assign({}, runtime, platform.isolatedHome(home), { APP_ENV: 'test', EMAIL_ENABLED: 'false' }) });
-      } catch (e) { say('error', 'Tests failed; no PR was opened'); throw e; }
-      say('stage', 'Tests passed');
+        say('stage', 'Tests passed');
+      } catch (e) {
+        const failedFiles = failedTestFiles(e && e.out);
+        if (failedFiles.length) say('error', 'Tests that failed here: ' + failedFiles.slice(0, 6).join(', ') + (failedFiles.length > 6 ? ' and ' + (failedFiles.length - 6) + ' more' : ''));
+        // On a Windows PC some checks are Linux-only. The PR is a draft and GitHub runs every test on Linux before
+        // anything can merge, so the draft still opens, clearly marked. Elsewhere a local failure stops the run.
+        if (!platform.isWin() || env.OS_RUNNER_STRICT_TESTS === '1') { say('error', 'Tests failed; no PR was opened'); throw e; }
+        testsNote = 'failed on this Windows PC (' + (failedFiles.join(', ') || 'see the runner window') + '); GitHub runs them on Linux';
+        say('warn', 'Opening the draft anyway: GitHub will run the tests on Linux');
+      }
       await git(['add', '-A'], { cwd: work, timeout });
       const changed = await git(['diff', '--cached', '--quiet'], { cwd: work, timeout, accept: [1] });
       if (changed.code !== 1) return { sha: '', prUrl: '', tests: 'passed; no changes' };
@@ -267,9 +277,10 @@ function realAdapter({ env = process.env } = {}) {
       const sha = (await git(['rev-parse', 'HEAD'], { cwd: work, timeout })).out;
       say('stage', 'Pushing the branch and opening a draft PR');
       await git(['push', 'origin', `HEAD:refs/heads/${job.branch}`], { cwd: work, timeout });
+      const body = 'Draft from an approved OS builder job. Review before merging; the builder never merges.\n\nLocal tests: ' + testsNote + '.';
       const pr = await gh(['api', `repos/${job.repo}/pulls`, '-f', `title=OS builder: ${String(job.objective).slice(0, 60)}`, '-f', `head=${job.branch}`, '-f', 'base=main',
-        '-f', 'body=Draft from an approved OS builder job. Review before merging; the builder never merges.', '-F', 'draft=true', '--jq', '.html_url'], { cwd: work, timeout });
-      return { sha, prUrl: pr.out, tests: 'passed' };
+        '-f', `body=${body}`, '-F', 'draft=true', '--jq', '.html_url'], { cwd: work, timeout });
+      return { sha, prUrl: pr.out, tests: testsNote };
     },
     async githubGet(endpoint) { return JSON.parse((await gh(['api', endpoint], {})).out); },
     async recordActivity(job, line) {
@@ -286,6 +297,15 @@ function realAdapter({ env = process.env } = {}) {
     },
     cleanup() { if (dir) fs.rmSync(dir, { recursive: true, force: true }); },
   };
+}
+
+// The test files the safe suite reported as failing ("test-x.js: FAIL"), or pytest's "FAILED path::name" lines.
+function failedTestFiles(out) {
+  const text = String(out || '');
+  const names = [];
+  text.replace(/^(test-[\w.-]+\.js): FAIL$/gm, (m, f) => { names.push(f); return m; });
+  text.replace(/^FAILED ([^\s:]+)/gm, (m, f) => { if (!names.includes(f)) names.push(f); return m; });
+  return names;
 }
 
 const CARD_MS = 15 * 60 * 1000;
@@ -440,4 +460,4 @@ if (require.main === module) {
     .catch(() => { process.stdout.write(JSON.stringify({ state: 'failed' }) + '\n'); process.exitCode = 1; });
 }
 
-module.exports = { insideWorktree, safeGlob, activityLine, builderCommand, claudeAuthSource, codexAuthSource, makeDecider, MAX_CARDS, permissionFor, prepareClaudeHome, prepareCodexHome, promptFor, realAdapter, tick, verifyRunEvidence };
+module.exports = { failedTestFiles, insideWorktree, safeGlob, activityLine, builderCommand, claudeAuthSource, codexAuthSource, makeDecider, MAX_CARDS, permissionFor, prepareClaudeHome, prepareCodexHome, promptFor, realAdapter, tick, verifyRunEvidence };

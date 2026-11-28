@@ -376,7 +376,8 @@ const GOOD = { repo: 'osman-jalloh-lab/Lavaal-', branch: 'os-build/test-change',
       const box = fsx.mkdtempSync(path.join(osx.tmpdir(), 'os-bound-'));
       const wt = path.join(box, 'worktree'); const outside = path.join(box, 'secret');
       fsx.mkdirSync(wt); fsx.mkdirSync(outside); fsx.writeFileSync(path.join(outside, 'key.txt'), 'x');
-      fsx.symlinkSync(outside, path.join(wt, 'link'));
+      // A directory junction on Windows (no admin needed); a symlink elsewhere.
+      fsx.symlinkSync(outside, path.join(wt, 'link'), process.platform === 'win32' ? 'junction' : 'dir');
       const Q = (tool, input) => runner.permissionFor(tool, input, wt);
       check('boundary: a symlink inside the checkout cannot read or write outside it', Q('Read', { file_path: path.join(wt, 'link', 'key.txt') }).action === 'refuse'
         && Q('Write', { file_path: 'link/new.txt' }).action === 'refuse' && Q('Grep', { path: 'link' }).action === 'refuse');
