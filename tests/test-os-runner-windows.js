@@ -72,6 +72,16 @@ check('windows: SaloneHire tests run with py -3', pf.pythonCmd('win32')[0] === '
 const runnerSrc = ['scripts/os-runner/index.js', 'scripts/os-runner/claude-session.js', 'scripts/os-runner/platform.js'].map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('\n');
 check('the runner never starts a shell', !/shell\s*:\s*true/.test(runnerSrc) && !/core\.hooksPath=\/dev\/null/.test(runnerSrc));
 
+// Tests on a Windows PC.
+const suite = fs.readFileSync(path.join(root, 'tests/run-safe-suite.js'), 'utf8');
+check('the safe suite gives Windows its system variables and PATH, Linux keeps its fixed PATH', /SystemRoot/.test(suite) && /process\.platform === 'win32'/.test(suite) && /'\/usr\/local\/bin:\/usr\/bin:\/bin'/.test(suite) && !/HOME/.test(suite.replace(/Deliberately do not inherit HOME/, '')));
+const idx = fs.readFileSync(path.join(root, 'scripts/os-runner/index.js'), 'utf8');
+check('the runner clones without Windows line-ending conversion', /core\.autocrlf=false/.test(idx));
+const runner = require(path.join(root, 'scripts/os-runner/index.js'));
+check('the runner names the test files that failed', runner.failedTestFiles('test-a.js: PASS\ntest-os-shell.js: FAIL\nTOTAL 2').join() === 'test-os-shell.js' && runner.failedTestFiles('FAILED tests/test_x.py::t - x').join() === 'tests/test_x.py');
+check('on Windows a local test failure still opens the draft, clearly marked; elsewhere (or OS_RUNNER_STRICT_TESTS=1) it stops', /if \(!platform\.isWin\(\) \|\| env\.OS_RUNNER_STRICT_TESTS === '1'\) \{ say\('error', 'Tests failed; no PR was opened'\); throw e; \}/.test(idx) && /Local tests: ' \+ testsNote/.test(idx));
+check('the builder tests use a junction on Windows (no admin needed)', /'junction'/.test(fs.readFileSync(path.join(root, 'tests/test-os-builder.js'), 'utf8')));
+
 // The Windows scripts.
 const setup = fs.readFileSync(path.join(root, 'scripts/os-runner/windows/setup-runner.ps1'), 'utf8');
 const start = fs.readFileSync(path.join(root, 'scripts/os-runner/windows/start-runner.ps1'), 'utf8');
