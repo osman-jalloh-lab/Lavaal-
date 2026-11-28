@@ -108,6 +108,9 @@ function lockKey(env, job) {
 function jobKey(env, id) { return approvals.rootFor(env) + 'builder-jobs:' + id; }
 // Live progress lines the box runner writes for a job (scripts/os-runner/progress.js): a list, newest last.
 function progressKey(env, id) { return jobKey(env, id) + ':progress'; }
+// A file a build made, kept for the Build page's "What it made" list (scripts/os-runner/outputs.js).
+function outputKey(env, id, n) { return jobKey(env, id) + ':file:' + n; }
+const OUTPUT_TYPES = ['text/html', 'image/svg+xml', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'text/plain'];
 const PROGRESS_STATES = ['running', 'needs_you', 'draft_opened', 'no_changes', 'failed'];
 
 // Cards: while a Claude build runs, the runner may park the job as 'needs_you' with job.ask = { rid, kind, tool,
@@ -149,7 +152,7 @@ function routeOf(req) {
   const area = String((Array.isArray(q.area) ? q.area[0] : q.area) || '').replace(/^\/+|\/+$/g, '');
   const p = String(req.url || '').split('?')[0].replace(/^\/+|\/+$/g, '').replace(/^ops\//, '');
   const r = area || p;
-  return ['os/builder', 'os/builder/approve', 'os/builder/budget', 'os/builder/answer'].includes(r) ? r : '';
+  return ['os/builder', 'os/builder/approve', 'os/builder/budget', 'os/builder/answer', 'os/builder/file'].includes(r) ? r : '';
 }
 
 async function handleBuilder(req, res, opts) {
@@ -179,6 +182,29 @@ async function handleBuilder(req, res, opts) {
       let budget = null;
       try { budget = await budgetState(env, (a) => approvals.command(env, fetchImpl, a), now); } catch { budget = null; }
       json(res, 200, { jobs, budget, draft_only: true });
+      return true;
+    }
+    if (route === 'os/builder/file') {
+      // One file a build made, for Osman only. Builder output is untrusted: it is served as its own sandboxed
+      // document (no scripts, no access to the OS, its cookies or its pages), never inside the OS page itself.
+      if (method !== 'GET') { json(res, 405, { error: 'method_not_allowed' }); return true; }
+      if (!approvals.isApprover(session.email)) { json(res, 403, { error: 'approver_not_allowed' }); return true; }
+      const q = queryOf(req);
+      const jobId = String((Array.isArray(q.job) ? q.job[0] : q.job) || '');
+      const n = String((Array.isArray(q.n) ? q.n[0] : q.n) || '');
+      if (!/^job-[a-f0-9-]{36}$/.test(jobId) || !/^\d{1,2}$/.test(n)) { json(res, 400, { error: 'file_invalid' }); return true; }
+      let f = null;
+      try { f = JSON.parse(await approvals.command(env, fetchImpl, ['GET', outputKey(env, jobId, n)]) || 'null'); } catch { f = null; }
+      if (!f || !OUTPUT_TYPES.includes(f.type) || typeof f.data !== 'string') { json(res, 404, { error: 'file_not_found' }); return true; }
+      const name = String(f.path || 'file').split('/').pop().replace(/[^\w.-]+/g, '_').slice(0, 80) || 'file';
+      res.setHeader('Content-Type', f.type + (/^text\//.test(f.type) ? '; charset=utf-8' : ''));
+      res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src data: blob:; media-src data:; style-src 'unsafe-inline'; font-src data:");
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('Content-Disposition', `inline; filename="${name}"`);
+      res.status(200);
+      res.send(Buffer.from(f.data, 'base64'));
       return true;
     }
     if (route === 'os/builder/budget') {
@@ -255,4 +281,4 @@ async function handleBuilder(req, res, opts) {
   }
 }
 
-module.exports = { answerHash, answerKey, validAnswer, ASK_KINDS, MAX_ANSWER, budgetState, extraKey, holdForOk, holdKey, lockKey, progressKey, readProgress, BUILDERS, CAP_NAME, DEFAULT_OPUS_ESTIMATE_USD, OPUS_ESTIMATE_NAME, validBuilder, DEFAULT_RUN_ESTIMATE_USD, PROTECTED, REPOS, RUN_ESTIMATE_NAME, capCheck, runEstimate, handleBuilder, jobKey, monthKey, queueKey, routeOf, runnerEnabled, validBranch };
+module.exports = { outputKey, OUTPUT_TYPES, answerHash, answerKey, validAnswer, ASK_KINDS, MAX_ANSWER, budgetState, extraKey, holdForOk, holdKey, lockKey, progressKey, readProgress, BUILDERS, CAP_NAME, DEFAULT_OPUS_ESTIMATE_USD, OPUS_ESTIMATE_NAME, validBuilder, DEFAULT_RUN_ESTIMATE_USD, PROTECTED, REPOS, RUN_ESTIMATE_NAME, capCheck, runEstimate, handleBuilder, jobKey, monthKey, queueKey, routeOf, runnerEnabled, validBranch };

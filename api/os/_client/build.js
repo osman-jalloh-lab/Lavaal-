@@ -190,6 +190,27 @@
     return (jobs || []).some(function (j) { return j.state === 'queued' || j.state === 'running' || j.state === 'needs_you'; });
   }
 
+  // ---- what a finished build made: viewable files open in their own sandboxed tab; the rest are listed ----
+  function fileUrl(j, n) { return '/ops/os/builder/file?job=' + encodeURIComponent(j.id) + '&n=' + encodeURIComponent(n); }
+  function madeHtml(j) {
+    var r = j && j.result;
+    if (!r || (!(r.made && r.made.length) && !r.localFolder)) return '';
+    var shown = {};
+    (r.outputs || []).forEach(function (o) { shown[o.path] = o; });
+    var imgs = (r.outputs || []).filter(function (o) { return /^image\//.test(o.type); }).slice(0, 4).map(function (o) {
+      return '<a class="mk-thumb" href="' + esc(fileUrl(j, o.n)) + '" target="_blank" rel="noopener"><img src="' + esc(fileUrl(j, o.n)) + '" alt="' + esc(o.path) + '" loading="lazy"></a>';
+    }).join('');
+    var rows = (r.made || []).slice(0, 20).map(function (p) {
+      var o = shown[p];
+      return '<li><code>' + esc(p) + '</code>' + (o ? ' <a href="' + esc(fileUrl(j, o.n)) + '" target="_blank" rel="noopener">Open</a>' : '') + '</li>';
+    }).join('');
+    var more = (r.made || []).length > 20 ? '<li class="dim">and ' + ((r.made || []).length - 20) + ' more in the PR</li>' : '';
+    return '<details class="mk" open><summary>What it made (' + (r.made || []).length + ')</summary>' +
+      (imgs ? '<div class="mk-thumbs">' + imgs + '</div>' : '') +
+      (rows ? '<ul class="mk-list">' + rows + more + '</ul>' : '') +
+      (r.localFolder ? '<p class="note">Copy on your PC: <code>' + esc(r.localFolder) + '</code></p>' : '') + '</details>';
+  }
+
   // ---- cards: a running Claude build asks Osman to allow one tool call once, or asks him a question ----
   function minsLeft(iso) { var t = Date.parse(iso || ''); return t ? Math.max(0, Math.ceil((t - Date.now()) / 60000)) : 0; }
   function cardHtml(j) {
@@ -239,7 +260,7 @@
       : '<details><summary>Read output</summary><pre class="sm-text">' + esc(String(st.output).slice(0, 4000)) + '</pre></details>';
     return '<li class="px-step s-' + esc(st.state) + '" data-agent="' + esc(st.agent || '') + '"><div class="px-top"><i class="dot" aria-hidden="true"></i><b>' + esc(KIND[st.kind] || st.kind) + '</b><span class="px-who">' + esc(st.label) + '</span></div>' +
       '<div class="px-st">' + esc(STATE[st.state] || st.state) + '</div><p class="px-why dim">' + esc(st.why) + '</p>' + out +
-      (st.kind === 'build' && st.jobId ? cardHtml(jobById(st.jobId)) + progressHtml(jobById(st.jobId)) : '') + '</li>';
+      (st.kind === 'build' && st.jobId ? cardHtml(jobById(st.jobId)) + madeHtml(jobById(st.jobId)) + progressHtml(jobById(st.jobId)) : '') + '</li>';
   }
   function planHtml(p, preview) {
     // A question or research with nothing to build: the answer shows right on the card.
@@ -256,7 +277,7 @@
     var pr = j.result && j.result.prUrl ? '<a class="bx-pr" href="' + esc(j.result.prUrl) + '" target="_blank" rel="noopener">Open draft PR</a>' : '';
     var err = j.result && j.result.error ? '<div class="pm-why">' + esc(j.result.error) + '</div>' : '';
     return '<article class="card px"><header class="px-h"><span class="px-badge">' + esc(STATE[j.state] || j.state) + '</span><h3>' + esc(String(j.objective || '').slice(0, 140)) + '</h3></header>' +
-      '<p class="note">' + esc(who) + ' · ' + esc(j.repo) + ' · <code>' + esc(j.branch) + '</code></p>' + pr + err + cardHtml(j) + progressHtml(j) + '</article>';
+      '<p class="note">' + esc(who) + ' · ' + esc(j.repo) + ' · <code>' + esc(j.branch) + '</code></p>' + pr + err + cardHtml(j) + madeHtml(j) + progressHtml(j) + '</article>';
   }
   function projectsHtml() {
     if (pmPlans === null) return '<p class="note">Loading…</p>';
