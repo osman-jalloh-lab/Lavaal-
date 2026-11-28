@@ -78,6 +78,20 @@ async function call(req, opts) {
   check('goals and memories are escaped', !/<img src=x/.test(p) && !/<script>alert/.test(m) && !/<b>/.test(m));
   check('a goal shows its progress bar and percentage', /aria-valuenow="40"/.test(p) && />40%</.test(p) && /This week/.test(p));
 
+  // Steps: the % counts itself from the steps done (Osman, 28 Nov 2026: "40% done, 50% done, 80% done based on the goals").
+  {
+    const st = await call({ method: 'POST', body: { op: 'goal.upsert', goal: { title: 'SaloneHire launch', horizon: 'month', project: 'salonehire', progress: 5,
+      steps: [{ text: 'Logo', done: true }, { text: 'Pricing page', done: true }, { text: 'Test with 3 employers', done: false }, { text: 'DNS', done: false }, { text: 'Launch post', done: false }] } } }, { fetchImpl: kv.fetchImpl });
+    const g = st.res.body.item;
+    check('a goal with steps gets its % from the steps done, not the number sent', g.progress === 40 && g.steps.length === 5 && g.done === false);
+    const all = await call({ method: 'POST', body: { op: 'goal.upsert', goal: Object.assign({}, g, { steps: g.steps.map((x) => ({ text: x.text, done: true })) }) } }, { fetchImpl: kv.fetchImpl });
+    check('all steps done makes the goal 100% and done', all.res.body.item.progress === 100 && all.res.body.item.done === true);
+    const many = await call({ method: 'POST', body: { op: 'goal.upsert', goal: { title: 'x', horizon: 'week', steps: Array.from({ length: 20 }, (_, i) => ({ text: 'step ' + i })) } } }, { fetchImpl: kv.fetchImpl });
+    check('at most 12 steps, empty ones dropped', many.res.body.item.steps.length === 12);
+    const page = require('fs').readFileSync(require('path').join(__dirname, '../api/os/_client/saved.js'), 'utf8');
+    check('Progress shows steps to tick, an Add a step box, and What got done from the activity log', /data-tick/.test(page) && /Add a step/.test(page) && /What got done/.test(page) && /ACTIVITY/.test(page));
+  }
+
   const failed = results.filter((r) => !r.pass);
   results.forEach((r) => console.log(`${r.pass ? 'PASS' : 'FAIL'} ${r.name}`));
   console.log(`\n${results.length - failed.length}/${results.length} passed`);

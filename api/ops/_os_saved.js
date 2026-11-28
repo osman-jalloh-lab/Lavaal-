@@ -3,7 +3,7 @@
 //
 // GET  /ops/os/saved            -> { goals, memories, persist }
 // POST /ops/os/saved            -> body { op, ... } with op one of:
-//      goal.upsert {goal:{id?, horizon, title, project, progress, done}}   goal.delete {id}
+//      goal.upsert {goal:{id?, horizon, title, project, progress, done, steps?:[{text, done}]}}   goal.delete {id}
 //      memory.add  {text, tags?}                                           memory.delete {id}
 // One KV key, lavaall-os-saved-v1 (preview deploys prefix it, so a preview never writes production data).
 // Without KV it keeps the data in memory for the instance and says persist:false. Text is stored as data and
@@ -22,6 +22,7 @@ const PROJECTS = Object.freeze(Array.from(new Set(['lavaall', 'salonehire', 'sal
   } catch { return []; }
 })()))));
 const MAX_GOALS = 60;
+const MAX_STEPS = 12;
 const MAX_MEMORIES = 500;
 const MAX_MEMORY = 2000;
 
@@ -63,9 +64,13 @@ function cleanGoal(g, now) {
   const title = text(g.title, 1, 160);
   if (!title || !HORIZONS.includes(g.horizon)) return null;
   const project = PROJECTS.includes(g.project) ? g.project : 'other';
-  const progress = Math.max(0, Math.min(100, Math.round(Number(g.progress) || 0)));
+  // Steps (up to 12): when a goal has them, its progress is the share of steps done, so the % is never a guess.
+  const steps = (Array.isArray(g.steps) ? g.steps : []).map((s) => ({ text: text(s && s.text, 1, 120), done: Boolean(s && s.done === true) })).filter((s) => s.text).slice(0, MAX_STEPS);
+  const counted = steps.length ? Math.round((steps.filter((s) => s.done).length * 100) / steps.length) : null;
+  const progress = counted !== null ? counted : Math.max(0, Math.min(100, Math.round(Number(g.progress) || 0)));
   const id = typeof g.id === 'string' && /^g-[a-f0-9]{12}$/.test(g.id) ? g.id : `g-${crypto.randomBytes(6).toString('hex')}`;
-  return { id, horizon: g.horizon, title, project, progress, done: g.done === true || progress === 100, updatedAt: now };
+  const done = steps.length ? progress === 100 : (g.done === true || progress === 100);
+  return { id, horizon: g.horizon, title, project, progress, steps, done, updatedAt: now };
 }
 
 function normalize(raw) {

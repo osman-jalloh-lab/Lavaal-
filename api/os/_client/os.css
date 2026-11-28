@@ -770,3 +770,11 @@
 .os-root .mk-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .os-root .mk-list{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px;font-size:12px}.os-root .mk-list code{overflow-wrap:anywhere}
 .os-root .mk-list a{color:var(--accent-ink,var(--accent));margin-left:6px}
+/* Progress: goal cards with steps, and what got done */
+.os-root .pg-count{margin:6px 0 0;font-size:12px;color:var(--muted)}
+.os-root .pg-steps{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;font-size:13px}
+.os-root .pg-steps label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}.os-root .pg-steps input{margin-top:3px;accent-color:var(--accent)}
+.os-root .pg-steps input:checked+span{color:var(--muted);text-decoration:line-through}
+.os-root .pg-stepadd{display:flex;gap:6px;margin-top:8px}.os-root .pg-stepadd input{flex:1;min-width:0;padding:5px 9px;border-radius:var(--r-ctl);border:1px solid var(--edge);background:var(--bg);color:var(--text);font:inherit;font-size:12.5px}
+.os-root .pg-landed{margin-bottom:16px}.os-root .pg-landed ul{list-style:none;margin:0;padding:4px 16px 14px;display:grid;gap:6px;font-size:13px}
+.os-root .pg-landed li{display:grid;grid-template-columns:100px minmax(0,1fr);gap:10px}
