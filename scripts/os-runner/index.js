@@ -286,7 +286,10 @@ function realAdapter({ env = process.env } = {}) {
       const body = 'Draft from an approved OS builder job. Review before merging; the builder never merges.\n\nLocal tests: ' + testsNote + '.';
       let pr;
       try {
-        pr = await gh(['api', `repos/${job.repo}/pulls`, '-f', `title=OS builder: ${String(job.objective).slice(0, 60)}`, '-f', `head=${job.branch}`, '-f', 'base=main',
+        // The PR goes into the repository's own default branch (the one the worktree was made from), not a fixed
+        // "main": SaloneWorks' default branch is feature/saloneworks-recruitment-mvp and it has no main.
+        const base = (await gh(['api', `repos/${job.repo}`, '--jq', '.default_branch'], { cwd: work, timeout })).out || 'main';
+        pr = await gh(['api', `repos/${job.repo}/pulls`, '-f', `title=OS builder: ${String(job.objective).slice(0, 60)}`, '-f', `head=${job.branch}`, '-f', `base=${base}`,
           '-f', `body=${body}`, '-F', 'draft=true', '--jq', '.html_url'], { cwd: work, timeout });
       } catch (e) { say('error', 'Pushed, but could not open the draft PR: ' + whyFrom(e)); const err = new Error('pr_failed'); err.cause = e; throw err; }
       return { sha, prUrl: pr.out, tests: testsNote };

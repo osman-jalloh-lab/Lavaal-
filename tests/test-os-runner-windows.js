@@ -89,6 +89,7 @@ check('the runner pushes with the GitHub CLI login, not the PC\'s own credential
   check('a failed push or PR says why on the Build page, with tokens removed', /Authentication failed/.test(why) && !/ghp_abcdefghij/.test(why) && why.length <= 200);
   check('a failure with no stderr still gives a reason', runner.whyFrom(new Error('command_failed')) === 'command_failed');
 }
+check('the draft PR targets the repo\'s default branch, not a fixed main (SaloneWorks has no main)', /'--jq', '\.default_branch'/.test(idx) && /`base=\$\{base\}`/.test(idx) && !/'base=main'/.test(idx));
 check('the card names push, PR and missing-tool failures in plain words', /Could not push to GitHub from the box/.test(idx) && /could not open the draft PR/.test(idx) && /is not installed or not on PATH on the box/.test(idx));
 
 // The Windows scripts.
