@@ -12,7 +12,7 @@
     { key: 'done', label: 'Done', tint: 'g', empty: 'Nothing finished yet.' },
     { key: 'next', label: 'Up next', tint: 'v', empty: 'Nothing queued.' }
   ];
-  var PROJECTS = { 'lavaall-os': 'LAVAALL OS', salonehire: 'SaloneHire', saloneworks: 'SaloneWorks', agents: 'Agents', website: 'Website' };
+  var PROJECTS = { 'lavaall-os': 'LAVAALL OS', salonehire: 'SaloneHire', saloneworks: 'SaloneHire', agents: 'Agents', website: 'Website' };
 
   function safeUrl(u) { return typeof u === 'string' && /^https:\/\/[^\s@]+$/.test(u) ? u : ''; }
 
