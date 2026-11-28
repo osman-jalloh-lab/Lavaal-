@@ -37,6 +37,7 @@ const DEFAULT_BUDGET_USD = '50';
 const AGENTS = Object.freeze({
   grok: { label: 'Grok', kind: 'chat', harness: 'grok', strength: 'live research, trends, news' },
   deepseek: { label: 'DeepSeek', kind: 'chat', harness: 'deepseek', strength: 'specs, plans and copy, cheaply' },
+  hermes: { label: 'Hermes', kind: 'chat', harness: 'hermes', strength: 'answers, drafts and first passes (hosted on OpenRouter)' },
   'codex-chat': { label: 'Codex (chat)', kind: 'chat', harness: 'codex', strength: 'specs and plans' },
   codex: { label: 'Codex', kind: 'build', executor: 'codex', model: '', strength: 'quick, focused code changes' },
   'claude-sonnet': { label: 'Claude Sonnet', kind: 'build', executor: 'claude', model: 'sonnet', strength: 'everyday code changes' },
@@ -57,6 +58,11 @@ function chatAgent(preferred, fallback, hasKey) {
   if (hasKey(AGENTS[preferred].harness)) return preferred;
   return hasKey(AGENTS[fallback].harness) ? fallback : preferred;
 }
+// The first agent in the list whose provider has a key; the last one when none has (its step then says why it failed).
+function firstAgent(list, hasKey) {
+  return list.find((a) => hasKey(AGENTS[a].harness)) || list[list.length - 1];
+}
+const WHY = { hermes: 'Hermes does the heavy writing cheaply', deepseek: 'DeepSeek drafts text cheaply', 'codex-chat': 'Codex chat drafts text' };
 
 // load: { 'codex': n, 'claude-sonnet': n, 'claude-opus': n } jobs already queued or running on each builder.
 function buildAgent(goal, load) {
@@ -91,10 +97,12 @@ function planGoal(goal, opts) {
     steps.push({ id: `s${steps.length + 1}`, kind: 'build', agent: b.agent, why: b.why, dependsOn: [steps[steps.length - 1].id] });
   } else if (DRAFT_RE.test(text) && !QUESTION_RE.test(text)) {
     // Writing: DeepSeek drafts (after research when asked). No code, no PR.
-    steps.push({ id: `s${steps.length + 1}`, kind: 'draft', agent: chatAgent('deepseek', 'codex-chat', hasKey), why: 'DeepSeek drafts text; no code needed', dependsOn: steps.map((s) => s.id) });
+    const w = firstAgent(['hermes', 'deepseek', 'codex-chat'], hasKey);
+    steps.push({ id: `s${steps.length + 1}`, kind: 'draft', agent: w, why: WHY[w] + '; no code needed', dependsOn: steps.map((s) => s.id) });
   } else if (!wantsResearch) {
     // A plain question: one direct answer. No plan of three agents, no code, no PR.
-    steps.push({ id: 's1', kind: 'answer', agent: chatAgent('deepseek', 'codex-chat', hasKey), why: 'a question: one direct answer, no code', dependsOn: [] });
+    const w = firstAgent(['hermes', 'deepseek', 'codex-chat'], hasKey);
+    steps.push({ id: 's1', kind: 'answer', agent: w, why: 'a question: one direct answer, no code', dependsOn: [] });
   }
   // Research without a build is answered by the research step itself.
   if (!isBuild && steps.length === 1 && steps[0].kind === 'research') steps[0].why += '; answers you directly, no code';
@@ -167,7 +175,7 @@ async function checkAgents(env, fetchImpl, opts) {
   const { runHarness, modelFor, keyFor } = require('./_harness_chat');
   const run = o.runHarness || runHarness;
   const out = {};
-  await Promise.all(['grok', 'deepseek', 'codex-chat'].map(async (id) => {
+  await Promise.all(['grok', 'deepseek', 'hermes', 'codex-chat'].map(async (id) => {
     const h = AGENTS[id].harness;
     const model = await liveModel(h, env, fetchImpl);
     if (!keyFor(h, env)) { out[id] = { ok: false, model, why: explainError('key_missing') }; return; }
@@ -461,4 +469,4 @@ async function handlePm(req, res, opts) {
   }
 }
 
-module.exports = { liveModel, memoryFor, AGENTS, MAX_GOALS, advancePlan, checkAgents, explainError, retryPlan, timeBoxed, approvePlans, buildAgent, buildObjective, handlePm, planGoal, planGoals, routeOf, stepPrompt };
+module.exports = { firstAgent, liveModel, memoryFor, AGENTS, MAX_GOALS, advancePlan, checkAgents, explainError, retryPlan, timeBoxed, approvePlans, buildAgent, buildObjective, handlePm, planGoal, planGoals, routeOf, stepPrompt };

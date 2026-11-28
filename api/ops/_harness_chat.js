@@ -262,6 +262,8 @@ function keyFor(harness, env) {
   if (harness === 'claude') return present(env, 'ANTHROPIC_API_KEY') ? env.ANTHROPIC_API_KEY : '';
   if (harness === 'deepseek') return present(env, 'DEEPSEEK_API_KEY') ? env.DEEPSEEK_API_KEY : '';
   if (harness === 'grok') return present(env, 'XAI_API_KEY') ? env.XAI_API_KEY : '';
+  // Hermes (Nous Research), hosted on OpenRouter: one key, pay per use, billed cost reported on every answer.
+  if (harness === 'hermes') return present(env, 'OPENROUTER_API_KEY') ? env.OPENROUTER_API_KEY : '';
   return '';
 }
 
@@ -274,6 +276,7 @@ const MODEL_SOURCES = Object.freeze({
   claude: { url: 'https://api.anthropic.com/v1/models?limit=100', auth: (k) => ({ 'x-api-key': k, 'anthropic-version': '2023-06-01' }) },
   deepseek: { url: 'https://api.deepseek.com/models', auth: (k) => ({ Authorization: `Bearer ${k}` }) },
   grok: { url: 'https://api.x.ai/v1/models', auth: (k) => ({ Authorization: `Bearer ${k}` }) },
+  hermes: { url: 'https://openrouter.ai/api/v1/models', auth: (k) => ({ Authorization: `Bearer ${k}` }) },
 });
 const modelCache = {};
 
@@ -286,6 +289,7 @@ function chatModel(harness, id) {
   }
   if (harness === 'grok') return /^grok-/.test(low) && !/(image|vision-beta|imagine)/.test(low);
   if (harness === 'deepseek') return /^deepseek-/.test(low);
+  if (harness === 'hermes') return /^nousresearch\/.*hermes/.test(low);
   return false;
 }
 
@@ -340,6 +344,7 @@ function modelFor(harness, requested, env) {
   if (harness === 'codex') return (env.OPENAI_HARNESS_MODEL || 'gpt-4.1').trim();
   if (harness === 'deepseek') return (env.DEEPSEEK_MODEL || 'deepseek-flash').trim();
   if (harness === 'grok') return (env.XAI_MODEL || 'grok-4.7').trim();
+  if (harness === 'hermes') return (env.HERMES_MODEL || 'nousresearch/hermes-4-405b').trim();
   if (harness === 'claude') {
     const pick = String(requested || 'sonnet').toLowerCase();
     if (!CLAUDE_MODELS[pick]) return { error: 'unknown_model' };
@@ -386,6 +391,8 @@ async function callOpenAICompatible(fetchImpl, env, url, key, model, prompt) {
       // Grok 4.5 to 4.9 reason before answering, at high effort unless told otherwise. That can outrun the time a
       // /ops call has (Vercel stops it at 30 s), so OS calls ask for low effort: still a reasoned answer, much faster.
       url.includes('api.x.ai') && /^grok-4\.[5-9](?!\d)/i.test(model) ? { reasoning_effort: 'low' } : {},
+      // OpenRouter adds the exact billed cost (usage.cost, USD) to each answer when asked.
+      url.includes('openrouter.ai') ? { usage: { include: true } } : {},
     )),
   });
   if (!res.ok) {
@@ -394,7 +401,7 @@ async function callOpenAICompatible(fetchImpl, env, url, key, model, prompt) {
   }
   try {
     const text = res.body.choices[0].message.content;
-    return { text: String(text || ''), model, usage: normalizeUsage(url.includes('openai.com') ? 'codex' : url.includes('api.x.ai') ? 'grok' : 'deepseek', res.body) };
+    return { text: String(text || ''), model, usage: normalizeUsage(url.includes('openai.com') ? 'codex' : url.includes('api.x.ai') ? 'grok' : url.includes('openrouter.ai') ? 'hermes' : 'deepseek', res.body) };
   } catch {
     return { error: 'provider_empty', detail: 'The provider returned no message text.' };
   }
@@ -440,6 +447,9 @@ async function runHarness(harness, model, prompt, env, fetchImpl) {
   }
   if (harness === 'grok') {
     return callOpenAICompatible(fetchImpl, env, 'https://api.x.ai/v1/chat/completions', key, model, prompt);
+  }
+  if (harness === 'hermes') {
+    return callOpenAICompatible(fetchImpl, env, 'https://openrouter.ai/api/v1/chat/completions', key, model, prompt);
   }
   if (harness === 'claude') {
     return callClaude(fetchImpl, env, key, model, prompt);

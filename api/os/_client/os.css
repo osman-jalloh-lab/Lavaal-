@@ -700,10 +700,10 @@
   --edge:rgba(10,10,20,.32);--accent-ink:#006A8F;--cap:var(--muted);
 }
 /* agent identity colours: one per agent, the same everywhere it shows */
-.os-root{--ag-grok:var(--c-orange);--ag-deepseek:var(--accent);--ag-codex:var(--ok);--ag-sonnet:var(--c-violet);--ag-opus:#C77DFF}
+.os-root{--ag-grok:var(--c-orange);--ag-deepseek:var(--accent);--ag-codex:var(--ok);--ag-sonnet:var(--c-violet);--ag-opus:#C77DFF;--ag-hermes:#E8B04B}
 .os-root [data-agent=grok]{--ag:var(--ag-grok)}.os-root [data-agent=deepseek]{--ag:var(--ag-deepseek)}
 .os-root [data-agent=codex],.os-root [data-agent=codex-chat]{--ag:var(--ag-codex)}
-.os-root [data-agent=claude-sonnet]{--ag:var(--ag-sonnet)}.os-root [data-agent=claude-opus]{--ag:var(--ag-opus)}
+.os-root [data-agent=hermes]{--ag:var(--ag-hermes)}.os-root [data-agent=claude-sonnet]{--ag:var(--ag-sonnet)}.os-root [data-agent=claude-opus]{--ag:var(--ag-opus)}
 
 /* type: 13px base, small-caps captions, tabular numbers */
 .os-root body{font-size:13px;line-height:20px}

@@ -80,6 +80,7 @@
   var TEAM = [
     { id: 'grok', label: 'Grok', role: 'Research' },
     { id: 'deepseek', label: 'DeepSeek', role: 'Specs and writing' },
+    { id: 'hermes', label: 'Hermes', role: 'Answers and drafts' },
     { id: 'codex-chat', label: 'Codex chat', role: 'Specs (backup)' },
     { id: 'codex', label: 'Codex', role: 'Small code changes', box: true },
     { id: 'claude-sonnet', label: 'Claude Sonnet', role: 'Everyday code', box: true },

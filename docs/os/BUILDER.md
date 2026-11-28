@@ -51,7 +51,11 @@ A Claude build can stop and ask instead of guessing or failing. Codex is unchang
 ## Budget: pause and ask, not a wall
 
 Osman, 27 Nov 2026: the $50 is the monthly budget to use. It is not a hard stop.
-- Every step is counted: Codex or Sonnet $2, Opus $6, and a research, design or draft step $0.25.
+- **Real spend, not guesses** (28 Nov 2026, `api/ops/_os_costs.js`):
+  - **Chat steps:** a Grok, DeepSeek or Hermes step is charged what its tokens cost: the provider's own billed amount (OpenRouter reports it for Hermes) or its published price. A refused call costs $0. Only a step with no token count keeps the $0.25 estimate, labelled as one.
+  - **Builds on Osman's own logins:** a claude.ai login for Claude Code, or a ChatGPT login for Codex, costs **$0 extra**. These builds are counted and never pause for the budget.
+  - **Builds on an API key:** charged the flat estimate, $2 for Codex or Sonnet and $6 for Opus, labelled as an estimate.
+  - **The Build page shows each part apart**, and "Reset this month's count" clears old numbers once.
 - **At 80%** of this month's allowance, the Build page warns.
 - **When the next step would pass the allowance**, that step pauses. Builds stay queued and plan steps stay waiting. The Build page shows "Paused: budget reached", how much is used, and what is waiting.
 - **Continue** (Osman's session only) adds $50 to this month's allowance (`POST /ops/os/builder/budget`, up to $500 at a time) and the paused work goes on. Osman tops up his API credits himself.
@@ -65,7 +69,8 @@ On /os → Build → **Project manager**, Osman types up to five goals, one per 
 |---|---|---|
 | Research | Grok (DeepSeek when there is no xAI key) | live web and X |
 | Design / spec | DeepSeek (Codex chat when there is no DeepSeek key) | cheap, good at specs |
-| Draft (text only) | DeepSeek | copy, emails, posts; nothing is built |
+| Answer (a question) | Hermes (then DeepSeek, then Codex chat, by which keys are set) | one direct answer on the card; no code, no PR |
+| Draft (text only) | Hermes (then DeepSeek, then Codex chat) | copy, emails, posts; nothing is built |
 | Build | Claude Opus for big builds (a website, an app), Codex for small fixes, Claude Sonnet otherwise | if that builder already has work, the next free one (Codex or Sonnet) takes it; Opus only when the PM picked it |
 
 - **Plan** is a free preview: nothing is saved or spent.
@@ -90,3 +95,12 @@ On /os → Build → **Project manager**, Osman types up to five goals, one per 
 2. Do a local Codex dry run on a throwaway `os-build/` branch: `codex exec --sandbox workspace-write "…"`, then `node tests/run-safe-suite.js` and `git diff`. Push nothing.
 3. Set `OS_RUNNER_ENABLED=1` and `OS_BUILDER_MONTHLY_CAP_USD=50` on the box only, and leave `VERCEL_ENV` unset so the box reads the same approvals as the live OS.
 4. Approve one small job, then run one `node scripts/os-runner/index.js tick` by hand.
+
+## Hermes (hosted)
+
+Hermes 4 (Nous Research) is the team's fifth agent. It does answers, drafts and first passes.
+- **Where it runs:** hosted on OpenRouter, because Osman's PC can't run a model locally (8 GB RAM, integrated graphics).
+- **Setup:** add **`OPENROUTER_API_KEY`** on Vercel. Until then, its steps go to DeepSeek.
+- **Model:** `nousresearch/hermes-4-405b` by default ($1 per million tokens in, $3 out, from OpenRouter's live list on 28 Nov 2026). `HERMES_MODEL` picks another.
+- **Billing:** every call asks OpenRouter for its billed cost (`usage.include`), and the budget records that exact amount.
+

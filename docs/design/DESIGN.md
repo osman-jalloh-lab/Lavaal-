@@ -29,6 +29,7 @@ One colour per agent, the same on every page (team list, step cards, chat replie
 |---|---|---|---|
 | Grok | `grok` | `--ag-grok` | orange |
 | DeepSeek | `deepseek` | `--ag-deepseek` | cyan (accent) |
+| Hermes | `hermes` | `--ag-hermes` | gold #E8B04B |
 | Codex | `codex`, `codex-chat` | `--ag-codex` | green |
 | Claude Sonnet | `claude-sonnet` | `--ag-sonnet` | violet |
 | Claude Opus | `claude-opus` | `--ag-opus` | orchid #C77DFF |
