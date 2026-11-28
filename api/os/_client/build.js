@@ -110,6 +110,21 @@
     });
   }
   function slug(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'task'; }
+  // Model answers come back with Markdown (asterisks, #, dashes). Osman wants plain language: strip the marks, keep the
+  // words. Lines that were bullets stay as their own lines.
+  function plain(t) {
+    return String(t || '')
+      .replace(/```[a-z]*\n?/gi, '')
+      .replace(/\*\*|__/g, '')
+      .replace(/(^|[^*\w])\*(?!\s)([^*\n]+?)\*(?!\w)/g, '$1$2')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+      .replace(/^\s*(?:[-*•–—]|\d+[.)])\s+/gm, '')
+      .replace(/^\s*[-*_]{3,}\s*$/gm, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+  OS.plainText = plain;
   function money(n) { return '$' + (Math.round(Number(n || 0) * 100) / 100).toFixed(2).replace(/\.00$/, ''); }
   function ago(iso) {
     var t = Date.parse(iso || ''); if (!t) return '';
@@ -257,8 +272,8 @@
     var pr = /Draft PR: (https:\/\/github\.com\/\S+)/.exec(String(st.output || ''));
     var out = !st.output ? '' : bad ? '<div class="pm-why">' + esc(String(st.output).slice(0, 300)) + '</div>'
       : pr ? '<a class="bx-pr" href="' + esc(pr[1]) + '" target="_blank" rel="noopener">Open draft PR</a>'
-      : st.direct ? '<div class="px-answer">' + esc(String(st.output).slice(0, 6000)) + '</div>'
-      : '<details><summary>Read output</summary><pre class="sm-text">' + esc(String(st.output).slice(0, 4000)) + '</pre></details>';
+      : st.direct ? '<div class="px-answer">' + esc(plain(String(st.output).slice(0, 6000))) + '</div>'
+      : '<details><summary>Read output</summary><div class="px-answer">' + esc(plain(String(st.output).slice(0, 4000))) + '</div></details>';
     return '<li class="px-step s-' + esc(st.state) + '" data-agent="' + esc(st.agent || '') + '"><div class="px-top"><i class="dot" aria-hidden="true"></i><b>' + esc(KIND[st.kind] || st.kind) + '</b><span class="px-who">' + esc(st.label) + '</span></div>' +
       '<div class="px-st">' + esc(STATE[st.state] || st.state) + '</div><p class="px-why dim">' + esc(st.why) + '</p>' + out +
       (st.kind === 'build' && st.jobId ? cardHtml(jobById(st.jobId)) + madeHtml(jobById(st.jobId)) + progressHtml(jobById(st.jobId)) : '') + '</li>';
@@ -280,11 +295,41 @@
     return '<article class="card px"><header class="px-h"><span class="px-badge">' + esc(STATE[j.state] || j.state) + '</span><h3>' + esc(String(j.objective || '').slice(0, 140)) + '</h3></header>' +
       '<p class="note">' + esc(who) + ' · ' + esc(j.repo) + ' · <code>' + esc(j.branch) + '</code></p>' + pr + err + cardHtml(j) + madeHtml(j) + progressHtml(j) + '</article>';
   }
+  // Stopped and failed work is hidden by default: Osman sees what is running and what is done. One link shows the rest.
+  var showOld = false;
+  var OLD_PLAN = ['stopped'];
+  var OLD_JOB = ['failed', 'refused', 'cancelled', 'no_changes'];
   function projectsHtml() {
     if (pmPlans === null) return '<p class="note">Loading…</p>';
     var single = (jobs || []).filter(function (j) { return !j.planId; });
-    if (!pmPlans.length && !single.length) return '<div class="empty bx-empty"><b>Nothing yet.</b><span>Type a goal above and press Run.</span></div>';
-    return pmPlans.map(function (p) { return planHtml(p, false); }).join('') + single.map(jobHtml).join('');
+    var plans = showOld ? pmPlans : pmPlans.filter(function (p) { return OLD_PLAN.indexOf(p.state) === -1; });
+    var solo = showOld ? single : single.filter(function (j) { return OLD_JOB.indexOf(j.state) === -1; });
+    var hidden = (pmPlans.length - plans.length) + (single.length - solo.length);
+    var toggle = hidden || showOld ? '<p class="note bx-old"><button class="linkbtn" type="button" data-show-old="1">' + (showOld ? 'Hide stopped and failed' : 'Show ' + hidden + ' stopped or failed') + '</button></p>' : '';
+    if (!plans.length && !solo.length) return '<div class="empty bx-empty"><b>Nothing running.</b><span>Type a goal above and press Run.</span></div>' + toggle;
+    return plans.map(function (p) { return planHtml(p, false); }).join('') + solo.map(jobHtml).join('') + toggle;
+  }
+
+  // ---- your builds: everything the builders made, viewable from any device (the files live with the OS, not the PC) ----
+  function galleryHtml() {
+    if (jobs === null) return '<div class="bx-k">Your builds</div><p class="note">Loading…</p>';
+    var done = (jobs || []).filter(function (j) { return j.state === 'draft_opened' && j.result; })
+      .sort(function (a, b) { return String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')); });
+    var head = '<div class="bx-k">Your builds' + (done.length ? ' <span class="dim">' + done.length + '</span>' : '') + '</div>';
+    if (!done.length) return head + '<p class="note">What the team builds shows here: pages, flyers, images and files. Open them from any device, at home or at work. The copy on your PC stays on your PC.</p>';
+    return head + '<div class="gl-grid">' + done.slice(0, 12).map(function (j) {
+      var r = j.result || {};
+      var outs = r.outputs || [];
+      var img = outs.filter(function (o) { return /^image\//.test(o.type); })[0];
+      var page = outs.filter(function (o) { return o.type === 'text/html'; })[0];
+      var who = j.executor === 'claude' ? 'Claude ' + (j.model === 'opus' ? 'Opus' : 'Sonnet') : 'Codex';
+      var cover = img ? '<img src="' + esc(fileUrl(j, img.n)) + '" alt="" loading="lazy">' : '<span class="gl-type">' + esc(page ? 'Page' : (r.made && r.made.length ? r.made.length + (r.made.length === 1 ? ' file' : ' files') : 'Change')) + '</span>';
+      var opens = outs.slice(0, 3).map(function (o) { return '<a href="' + esc(fileUrl(j, o.n)) + '" target="_blank" rel="noopener">Open ' + esc(o.path.split('/').pop()) + '</a>'; }).join('');
+      return '<article class="gl-card" data-agent="' + esc(j.executor === 'claude' ? (j.model === 'opus' ? 'claude-opus' : 'claude-sonnet') : 'codex') + '">' +
+        '<a class="gl-cover" href="' + esc(page ? fileUrl(j, page.n) : img ? fileUrl(j, img.n) : r.prUrl || '#') + '" target="_blank" rel="noopener">' + cover + '</a>' +
+        '<div class="gl-body"><b>' + esc(String(j.objective || '').slice(0, 80)) + '</b><span class="dim">' + esc(who) + (j.updatedAt ? ' · ' + esc(ago(j.updatedAt)) : '') + '</span>' +
+        '<div class="gl-links">' + opens + (r.prUrl ? '<a href="' + esc(r.prUrl) + '" target="_blank" rel="noopener">Draft PR</a>' : '') + '</div></div></article>';
+    }).join('') + '</div>';
   }
   function paintProjects(root) {
     var a = root.querySelector('#pm-plans');
@@ -294,6 +339,7 @@
       // Nor wipe an answer Osman is typing into a card, or move his cursor.
       var typed = Array.prototype.map.call(a.querySelectorAll('.ak-in'), function (i) { return { id: i.id, value: i.value, focus: document.activeElement === i, at: i.selectionStart }; });
       a.innerHTML = projectsHtml();
+      var g = root.querySelector('#bx-gallery'); if (g) g.innerHTML = galleryHtml();
       opened.forEach(function (id) { var d = a.querySelector('details[data-lp="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]'); if (d) d.open = true; });
       typed.forEach(function (t) {
         var i = document.getElementById(t.id); if (!i || !a.contains(i)) return;
@@ -373,6 +419,7 @@
           .catch(function (err) { say(root, 'Could not retry: ' + err.message.replace(/_/g, ' ') + '.'); });
         return;
       }
+      if (t.closest('[data-show-old]')) { showOld = !showOld; paintProjects(root); return; }
       var reset = t.closest('[data-budget-reset]');
       if (reset) {
         if (!window.confirm('Set this month\'s counted spend back to $0? Use this once to clear the old flat estimates. Your added allowance stays.')) return;
@@ -437,7 +484,7 @@
       var items = log && Array.isArray(log.items) ? log.items.filter(function (i) { return !OS.inBusiness || OS.inBusiness(i.project); }) : [];
       var head = '<div class="ph"><div><h1>Build</h1><p>Tell the team what to build' + (OS.business && OS.business() !== 'all' ? ' for ' + esc(OS.businessLabel()) : '') + '. Research, design and code run side by side and come back as draft PRs.</p></div></div>';
       return head +
-        '<div class="bx">' + composerHtml() +
+        '<div class="bx"><div class="bx-main">' + composerHtml() + '<section class="card bx-gallery" id="bx-gallery">' + galleryHtml() + '</section></div>' +
           '<aside class="card bx-side"><div id="bd-budget">' + budgetHtml() + '</div><div id="bx-team">' + teamHtml() + '</div></aside></div>' +
         '<div class="sect">Projects</div><div id="pm-plans" class="bx-projects">' + projectsHtml() + '</div>' +
         logHtml(log, items);
