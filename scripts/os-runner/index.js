@@ -23,6 +23,7 @@ const builder = require('../../api/ops/_os_builder');
 const { UNTRUSTED_BEGIN, UNTRUSTED_END } = require('../../api/ops/_untrusted');
 const progress = require('./progress');
 const platform = require('./platform');
+const outputs = require('./outputs');
 const costs = require('../../api/ops/_os_costs');
 const { runClaudeSession } = require('./claude-session');
 
@@ -300,6 +301,9 @@ function realAdapter({ env = process.env } = {}) {
       await git(['add', '-A'], { cwd: work, timeout });
       const changed = await git(['diff', '--cached', '--quiet'], { cwd: work, timeout, accept: [1] });
       if (changed.code !== 1) return { sha: '', prUrl: '', tests: 'passed; no changes', apiEquivalentUsd };
+      // What the builder added or changed (deleted files are not "made"), for the Desktop copy and the Build page.
+      let made = [];
+      try { made = (await git(['diff', '--cached', '--name-only', '--diff-filter=AMR'], { cwd: work, timeout })).out.split(/\r?\n/).filter(Boolean); } catch { made = []; }
       await git(['commit', '-m', `OS builder: ${String(job.objective).slice(0, 60)}`], { cwd: work, timeout });
       const sha = (await git(['rev-parse', 'HEAD'], { cwd: work, timeout })).out;
       say('stage', 'Pushing the branch and opening a draft PR');
@@ -317,7 +321,12 @@ function realAdapter({ env = process.env } = {}) {
         pr = await gh(['api', `repos/${job.repo}/pulls`, '-f', `title=OS builder: ${String(job.objective).slice(0, 60)}`, '-f', `head=${job.branch}`, '-f', `base=${base}`,
           '-f', `body=${body}`, '-F', 'draft=true', '--jq', '.html_url'], { cwd: work, timeout });
       } catch (e) { say('error', 'Pushed, but could not open the draft PR: ' + whyFrom(e)); const err = new Error('pr_failed'); err.cause = e; throw err; }
-      return { sha, prUrl: pr.out, tests: testsNote, apiEquivalentUsd };
+      // Best effort: a copy on Osman's Desktop and the browser-viewable files for the Build page.
+      let localFolder = '';
+      let shown = [];
+      try { localFolder = outputs.saveLocal({ work, files: made, root: outputs.outputsRoot(env), job, now: Date.now(), prUrl: pr.out }); if (localFolder) say('stage', 'Saved a copy on your PC: ' + localFolder); } catch { localFolder = ''; }
+      try { shown = outputs.previews({ work, files: made }); } catch { shown = []; }
+      return { sha, prUrl: pr.out, tests: testsNote, apiEquivalentUsd, made, localFolder, previews: shown };
     },
     async githubGet(endpoint) { return JSON.parse((await gh(['api', endpoint], {})).out); },
     async recordActivity(job, line) {
@@ -353,6 +362,7 @@ function failedTestFiles(out) {
 }
 
 const CARD_MS = 15 * 60 * 1000;
+const OUTPUT_DAYS = 30;
 const CARD_POLL_MS = 3000;
 
 async function tick({ env = process.env, fetchImpl = globalThis.fetch, adapter, exists = fs.existsSync, now = () => Date.now(), timeout = 20 * 60 * 1000,
@@ -454,6 +464,22 @@ async function tick({ env = process.env, fetchImpl = globalThis.fetch, adapter, 
     report('stage', 'You answered Claude\'s question');
     return { behavior: 'deny', message: 'Osman answered:\n' + asked.questions.map((q, n) => `Q: ${q.question}\nA: ${progress.clip(answers[n], 500)}`).join('\n') };
   };
+  // What the build made, for the Build page: the file list, the Desktop folder, and the small browser-viewable files
+  // (kept 30 days in KV, served only to Osman by GET /ops/os/builder/file, sandboxed).
+  async function keepOutputs(j, out) {
+    const made = Array.isArray(out && out.made) ? out.made.map(String).slice(0, 200) : [];
+    const shown = Array.isArray(out && out.previews) ? out.previews : [];
+    j.result.made = made;
+    if (out && out.localFolder) j.result.localFolder = String(out.localFolder).slice(0, 400);
+    j.result.outputs = [];
+    for (let n = 0; n < shown.length; n++) {
+      const f = shown[n];
+      try {
+        await call(['SET', builder.outputKey(env, j.id, n), JSON.stringify({ path: f.path, type: f.type, data: f.data }), 'EX', OUTPUT_DAYS * 86400]);
+        j.result.outputs.push({ n, path: f.path, type: f.type, size: f.size });
+      } catch { /* that file just is not shown */ }
+    }
+  }
   // Charge the flat run estimate when Codex is about to start (once), whatever happens after. If an adapter ever
   // reports a real cost above the estimate, the difference is charged too.
   let charged = 0;
@@ -475,6 +501,7 @@ async function tick({ env = process.env, fetchImpl = globalThis.fetch, adapter, 
       try { logged = await a.recordActivity(job, line); } catch { logged = false; }
       job.state = 'draft_opened';
       job.result = { sha: out.sha, prUrl: out.prUrl, verified: true, tests: out.tests, activity: logged ? line : '', draftOnly: true };
+      await keepOutputs(job, out);
     } else {
       job.state = out && !out.prUrl && !out.sha ? 'no_changes' : 'failed';
       job.result = { sha: '', prUrl: '', verified: false, tests: out ? out.tests : '', error: out && out.prUrl ? 'GitHub did not verify a draft PR at that sha' : '' };

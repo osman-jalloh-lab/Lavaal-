@@ -763,3 +763,10 @@
 /* budget breakdown: real spend vs estimates vs builds on Osman's own plans */
 .os-root .bx-spend{list-style:none;margin:12px 0 6px;padding:0;display:grid;gap:6px;font-size:12.5px}
 .os-root .bx-spend li{display:flex;justify-content:space-between;gap:10px;color:var(--muted)}.os-root .bx-spend b{color:var(--text);font-weight:600;white-space:nowrap}
+/* what a build made: thumbnails and an Open link per viewable file */
+.os-root .mk{margin-top:10px}.os-root .mk summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--text)}
+.os-root .mk-thumbs{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.os-root .mk-thumb{display:block;width:96px;height:72px;border-radius:var(--r-sm,6px);overflow:hidden;box-shadow:var(--elev-0)}
+.os-root .mk-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.os-root .mk-list{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px;font-size:12px}.os-root .mk-list code{overflow-wrap:anywhere}
+.os-root .mk-list a{color:var(--accent-ink,var(--accent));margin-left:6px}
