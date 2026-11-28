@@ -65,6 +65,21 @@ const T = (o) => Object.assign({ gmailThreadId: 'abc123', gmailMessageId: 'm1', 
   check('the page names the account and whether Google confirmed it', /Reading <b>support@lavaall\.com<\/b> \(confirmed by Google\)/.test(OS.inboxBody({ connected: true, mailbox: 'support@lavaall.com', mailboxVerified: true, piles: inbox.PILES, items: [] })));
   check('not connected shows a plain message', /Gmail is not connected/.test(OS.inboxBody({ connected: false, message: 'm' })));
 
+  // Outreach "Sent emails": the Gmail Sent folder, through the same read-only path.
+  {
+    let askedBox = '';
+    const sent = await call({ url: '/ops/os/inbox?box=sent', query: { area: 'os/inbox', box: 'sent' } }, { session: SESSION, configured: true, readProfile: async () => ({ emailAddress: 'support@lavaall.com' }),
+      listThreads: async (o) => { askedBox = o.box; return [T({ gmailThreadId: 's1', receivedAt: 5, subject: 'Quote for 20 laptops', to: 'buyer@example.com' })]; } });
+    check('box=sent lists the Sent folder, with who each mail went to', sent.res.statusCode === 200 && askedBox === 'sent' && sent.res.body.box === 'sent' && sent.res.body.items[0].to === 'buyer@example.com');
+    const plainBox = await call({ url: '/ops/os/inbox?box=drafts', query: { area: 'os/inbox', box: 'drafts' } }, { session: SESSION, configured: true, readProfile: async () => ({ emailAddress: 'a@b.co' }), listThreads: async (o) => { askedBox = o.box; return []; } });
+    check('any other box falls back to the inbox: only in:inbox and in:sent are ever asked', askedBox === 'inbox' && plainBox.res.body.box === 'inbox');
+    const gm = fs.readFileSync(path.join(root, 'api/ops/_gmail.js'), 'utf8');
+    check('the Gmail query is one of two fixed strings', /box === 'sent' \? 'in:sent' : 'in:inbox'/.test(gm));
+    const out = fs.readFileSync(path.join(root, 'api/os/_client/outreach.js'), 'utf8');
+    const ib = fs.readFileSync(path.join(root, 'api/os/_client/inbox.js'), 'utf8');
+    check('Outreach shows Sent emails through the Inbox\'s single read (no new fetch, GET only)', /Sent emails/.test(out) && /OS\.loadMail\('sent'/.test(out) && !/window\.fetch/.test(out) && /OS\.loadMail = mail/.test(ib));
+  }
+
   const failed = results.filter((r) => !r.pass);
   results.forEach((r) => console.log(`${r.pass ? 'PASS' : 'FAIL'} ${r.name}`));
   console.log(`\n${results.length - failed.length}/${results.length} passed`);
