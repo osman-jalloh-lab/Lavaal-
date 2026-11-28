@@ -343,6 +343,23 @@ async function advancePlan(env, fetchImpl, id, opts) {
       let out;
       const model = await liveModel(harness, env, fetchImpl);
       try { out = await (o.runHarness || runHarness)(harness, model, stepPrompt(plan, next), env, timeBoxed(fetchImpl, STEP_TIMEOUT_MS)); } catch { out = { error: 'provider_unavailable' }; }
+      // Real spend: the estimate reserved above is swapped for the price of the tokens the provider reports. A call the
+      // provider refused (4xx, no key) is not billed, so its estimate is given back. No token count: the estimate stays,
+      // labelled as one.
+      const costs = require('./_os_costs');
+      const real = costs.costFromUsage(harness, model, out && out.usage);
+      const rawErr = String((out && out.error) || '');
+      if (real !== null) {
+        await call(['INCRBYFLOAT', builder.monthKey(env, o.now), String(real - est)]);
+        await costs.record(call, env, 'chat_real', real, o.now);
+        next.costUsd = real; next.costSource = 'real';
+      } else if (/^provider_http_4|^key_missing$/.test(rawErr)) {
+        await call(['INCRBYFLOAT', builder.monthKey(env, o.now), String(-est)]);
+        next.costUsd = 0; next.costSource = 'not_billed';
+      } else {
+        await costs.record(call, env, 'chat_est', est, o.now);
+        next.costUsd = est; next.costSource = 'estimate';
+      }
       if (out && out.error) out.error = `${AGENTS[next.agent].label} (${model}): ${explainError(out.error)}`;
       if (out && out.text) { next.state = 'done'; next.output = String(out.text).slice(0, 6000); next.endedAt = new Date(o.now || Date.now()).toISOString(); }
       else { next.state = 'failed'; next.output = `Failed: ${(out && out.error) || 'no reply'}`; }

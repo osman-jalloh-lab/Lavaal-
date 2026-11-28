@@ -88,7 +88,9 @@ async function budgetState(env, call, now) {
   let hold = null;
   try { hold = JSON.parse(await call(['GET', holdKey(env, now)]) || 'null'); } catch { hold = null; }
   const allowance = cap === null ? null : cap + extra;
-  return { spent: Math.round(spent * 100) / 100, cap, extra, allowance, warn: allowance !== null && spent >= 0.8 * allowance, hold };
+  // Where the money went (api/ops/_os_costs.js): real token-priced chat, estimates, and builds on Osman's own plans.
+  const detail = await require('./_os_costs').detail(call, env, now);
+  return { spent: Math.round(spent * 100) / 100, cap, extra, allowance, warn: allowance !== null && spent >= 0.8 * allowance, hold, detail };
 }
 
 // Pause and ask: record why work is waiting, for the Build page.
@@ -183,7 +185,16 @@ async function handleBuilder(req, res, opts) {
       // Osman says "yes, continue": add to this month's allowance (he tops up his credits himself) and lift the pause.
       if (method !== 'POST') { json(res, 405, { error: 'method_not_allowed' }); return true; }
       if (!approvals.isApprover(session.email)) { json(res, 403, { error: 'approver_not_allowed' }); return true; }
-      const add = String((readBody(req) || {}).add || '').trim();
+      const body = readBody(req) || {};
+      if (body.reset === 'month') {
+        // Start this month's count again from zero (the old count was flat estimates, not real spend). The extra
+        // allowance Osman added stays; only the counted spend, its breakdown and any pause are cleared.
+        const keys = [monthKey(env, now), holdKey(env, now)].concat(require('./_os_costs').FIELDS.map((f) => require('./_os_costs').detailKey(env, f, now)));
+        for (const k of keys) await approvals.command(env, fetchImpl, ['DEL', k]);
+        json(res, 200, { budget: await budgetState(env, (a) => approvals.command(env, fetchImpl, a), now) });
+        return true;
+      }
+      const add = String(body.add || '').trim();
       if (!MONEY.test(add) || !(Number(add) > 0) || Number(add) > 500) { json(res, 400, { error: 'amount_invalid' }); return true; }
       await approvals.command(env, fetchImpl, ['INCRBYFLOAT', extraKey(env, now), add]);
       await approvals.command(env, fetchImpl, ['DEL', holdKey(env, now)]);
