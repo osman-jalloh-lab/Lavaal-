@@ -4,6 +4,7 @@ What landed on `main` in `osman-jalloh-lab/Lavaal-`, newest first. One line per 
 
 New lines are added by the `os-activity-log` GitHub Action, which opens a draft PR for each merge (it never writes to `main`). Earlier lines below were copied from `git log origin/main --merges` on 26 Nov 2026.
 
+- 28 Nov 2026, 10:30 PM CT · 1b85a52 · #187 · OS Build: Your builds gallery, stopped and failed runs hidden, answers in plain language
 - 28 Nov 2026, 10:27 PM CT · 651fe72 · #186 · OS: four businesses (LAVAALL, LAVAALL Web, Starlink, SaloneHire); SaloneWorks folded into SaloneHire
 - 28 Nov 2026, 3:01 PM CT · 8095ddd · #184 · OS budget: name Hermes in the real-cost line
 - 28 Nov 2026, 2:48 PM CT · bee305a · #182 · OS: add Hermes (hosted on OpenRouter) as the fifth agent, billed at its real cost
