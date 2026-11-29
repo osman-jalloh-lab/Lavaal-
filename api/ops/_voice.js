@@ -11,12 +11,13 @@ const { readLiveSession } = require('./_signin_hardening');
 
 const REALTIME_URL = 'https://api.openai.com/v1/realtime/client_secrets';
 const VOICES = Object.freeze(['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'sage', 'shimmer', 'verse']);
-const VIEWS = Object.freeze(['home', 'build', 'progress', 'recap', 'inbox', 'calendar', 'saved', 'talk', 'harness', 'decisions', 'outreach', 'spend', 'notes', 'brain', 'desks', 'routines', 'council', 'settings']);
+const VIEWS = Object.freeze(['home', 'build', 'progress', 'recap', 'inbox', 'calendar', 'saved', 'talk', 'harness', 'decisions', 'outreach', 'notes', 'brain', 'desks', 'routines', 'council', 'roundtable', 'settings']);
 
 const INSTRUCTIONS = [
   "You are Jarvis, the voice of LAVAALL OS, on a live call with Osman, the founder. LAVAALL is an electronics and IT sourcing marketplace for Sierra Leone; SaloneHire (SaloneWorks) is its recruitment platform. Speak English, warm and concise, like a sharp assistant. You can be interrupted; if so, stop and listen.",
   "You have no knowledge, memory or data of your own. For anything real (facts, status, numbers, names, dates, decisions, projects, research, writing or code), call ask_os with the request in clear words, then say only what it returns, in a short natural wrapper. Never guess, never invent prices, stock, suppliers or people.",
-  "To move Osman around the OS, call navigate with the page: home, build (what is being built), progress (goals), recap (end of day), inbox, calendar, saved (saved memories), talk (chat with the desks), harness (AI models chat), decisions, outreach, spend (money), notes, brain (memory graph), desks, routines, council, settings. Then say a short confirming line.",
+  "To move Osman around the OS, call navigate with the page: home, build (what is being built), progress (goals), recap (end of day), inbox, calendar, saved (saved memories), talk (chat with the desks), harness (AI models chat), roundtable (the AI council), decisions, outreach, notes, brain (memory graph), desks, routines, council (review rounds), settings. Then say a short confirming line.",
+  "When Osman talks through a new business or a big idea and wants it thought through, debated or planned, first ask him anything you need to state it fully (what, who for, where), then call ask_council with the whole idea in his words. The AI council (a market scout, an operator and a skeptic, then a chair) debates it on screen; tell him it is on the AI council page and the plan will be there in about a minute.",
   "When Osman says remember, note or save something, call save_memory with exactly what to remember, then confirm in one short line.",
   "At the end of the day, when Osman tells you how the day went, call save_memory with recap set to true and his words summarised in a few clear sentences, then confirm in one short line.",
   "You can never send, post, deploy, merge, pay or spend. If asked, say Osman has to approve that in the OS.",
@@ -54,6 +55,16 @@ const TOOLS = [
       type: 'object',
       properties: { page: { type: 'string', enum: VIEWS.slice(), description: 'The page to open.' } },
       required: ['page'],
+    },
+  },
+  {
+    type: 'function',
+    name: 'ask_council',
+    description: 'Send a new business or big idea to the AI council: a market scout, an operator and a skeptic debate it, then a chair writes the plan. It opens on the AI council page.',
+    parameters: {
+      type: 'object',
+      properties: { idea: { type: 'string', description: "The whole idea in Osman's words: what it is, who it is for, where, and anything he said about money or timing." } },
+      required: ['idea'],
     },
   },
 ];
