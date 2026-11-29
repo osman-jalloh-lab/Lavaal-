@@ -770,6 +770,22 @@
 .os-root .mk-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .os-root .mk-list{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px;font-size:12px}.os-root .mk-list code{overflow-wrap:anywhere}
 .os-root .mk-list a{color:var(--accent-ink,var(--accent));margin-left:6px}
+/* AI council: the idea, three seats side by side in their agent colours, then the chair's plan */
+.os-root .rt{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media (max-width:980px){.os-root .rt{grid-template-columns:1fr}}
+.os-root .rt-main{display:grid;gap:16px;min-width:0}
+.os-root .rt-idea{padding:16px 18px}.os-root .rt-idea p{margin:4px 0 10px;font-size:14px}
+.os-root .rt-seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.os-root .rt-seat{border-radius:var(--r-lg,16px);box-shadow:var(--elev-0);padding:14px 16px;background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--ag,var(--line)) 14%,transparent),transparent 62%),var(--panel)}
+.os-root .rt-h{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}.os-root .rt-h b{color:var(--ag,var(--text))}.os-root .rt-h span{font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+.os-root .rt-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13.5px;line-height:21px}
+.os-root .rt-r2{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.os-root .rt-wait{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13px}
+.os-root .rt-plan{padding:18px 20px;box-shadow:var(--elev-2)}
+.os-root .rt-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.os-root .rt-list button{width:100%;text-align:left;padding:8px 10px;border-radius:var(--r-ctl);display:grid;gap:2px;font-size:13px}
+.os-root .rt-list button:hover{background:var(--hover)}.os-root .rt-list button.on{background:var(--accent-soft);color:var(--accent-ink)}
+.os-root .rt-list .dim{font-size:11.5px}
 /* Build page: the left column holds the composer and "Your builds" (fills the space beside the team panel) */
 .os-root .bx-main{display:grid;gap:16px;align-content:start;min-width:0}
 .os-root .bx-gallery{padding:18px}

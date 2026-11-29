@@ -59,10 +59,10 @@
     { id: 'routines', label: 'Routines', icon: 'timer', hint: 'G R', key: 'r', about: 'Schedules, last runs and health.', src: 'routines' },
     { id: 'notes', label: 'Notes', icon: 'notes', hint: 'G N', key: 'n', about: 'Founder notes.', src: 'notes' },
     { id: 'brain', label: 'Brain', icon: 'brain', hint: 'G B', key: 'b', about: 'How desks, rules, skills, routines and decisions connect.', src: 'desks' },
-    { id: 'council', label: 'AI Council', icon: 'council', hint: 'G C', key: 'c', about: 'Drafter and reviewer rounds, read from stored records.', src: 'council' },
-    { id: 'spend', label: 'Money', icon: 'spend', hint: 'G S', key: 's', about: 'AI spend from real records.', src: 'spend' },
+    { id: 'council', label: 'Review rounds', icon: 'council', hint: 'G C', key: 'c', about: 'Drafter and reviewer rounds, read from stored records.', src: 'council' },
+    { id: 'roundtable', label: 'AI council', icon: 'council', hint: 'G X', key: 'x', about: 'Bring a new business or idea: a market scout, an operator and a skeptic debate it, then a chair writes the plan.', src: null },
     { id: 'settings', label: 'Settings', icon: 'settings', hint: 'G ,', key: ',', about: 'Connection status. Names only, never values.', src: 'settings' },
-    { id: 'harness', label: 'AI models', icon: 'harness', hint: 'G A', key: 'a', about: 'Type a request to Codex, Claude, or DeepSeek for a project. Gemini is off.', src: 'harness' }
+    { id: 'harness', label: 'AI models', icon: 'harness', hint: 'G A', key: 'a', about: 'Type a request to ChatGPT, Claude, DeepSeek, Grok or Hermes for a project. Gemini is off.', src: 'harness' }
   ];
   // Sidebar sections, grouped like an agentic OS: each section opens its first view, and a section with several
   // views shows them as tabs. Every view keeps its own route (#talk, #brain, ...), so old links still work.
@@ -71,14 +71,13 @@
     { id: 'build', label: 'Build', icon: 'build', group: 'Today', views: ['build'] },
     { id: 'progress', label: 'Progress', icon: 'timer', group: 'Today', views: ['progress'] },
     { id: 'recap', label: 'End of day', icon: 'sunrise', group: 'Today', views: ['recap'] },
-    { id: 'chat', label: 'Chat', icon: 'council', group: 'Work', views: ['talk', 'harness'], tabs: { talk: 'Desks', harness: 'AI models' } },
+    { id: 'chat', label: 'AI', icon: 'council', group: 'Work', views: ['harness', 'roundtable'], tabs: { harness: 'AI models', roundtable: 'AI council' } },
     { id: 'inbox', label: 'Inbox', icon: 'inbox', group: 'Work', views: ['inbox'] },
     { id: 'calendar', label: 'Calendar', icon: 'timer', group: 'Work', views: ['calendar'] },
     { id: 'decisions', label: 'Decisions', icon: 'scale', group: 'Work', views: ['decisions'] },
     { id: 'outreach', label: 'Outreach', icon: 'send', group: 'Work', views: ['outreach'] },
-    { id: 'money', label: 'Money', icon: 'spend', group: 'Business', views: ['spend'] },
     { id: 'memory', label: 'Memory', icon: 'brain', group: 'Knowledge', views: ['saved', 'notes', 'brain'], tabs: { saved: 'Saved', notes: 'Notes', brain: 'Graph' } },
-    { id: 'agents', label: 'Agents', icon: 'users', group: 'Knowledge', views: ['desks', 'routines', 'council'], tabs: { desks: 'Desks', routines: 'Routines', council: 'AI Council' } },
+    { id: 'agents', label: 'Agents', icon: 'users', group: 'Knowledge', views: ['desks', 'talk', 'routines', 'council'], tabs: { desks: 'Desks', talk: 'Desk chats', routines: 'Routines', council: 'Review rounds' } },
     { id: 'settings', label: 'Settings', icon: 'settings', group: 'System', views: ['settings'] }
   ];
   function sectionOf(viewId) {
@@ -91,7 +90,7 @@
   }
   // Phone tab bar: four sections, then "More" for the rest, so every section is reachable.
   var TABS = ['home', 'chat', 'build', 'decisions'];
-  var MORE = ['progress', 'recap', 'inbox', 'calendar', 'outreach', 'money', 'memory', 'agents', 'settings'];
+  var MORE = ['progress', 'recap', 'inbox', 'calendar', 'outreach', 'memory', 'agents', 'settings'];
 
   function readData() {
     var node = $('#os-data');
@@ -161,7 +160,7 @@
   // ---- Ask anything: route a question to the best ready model, then open AI models with it filled in ----
   // Simple, visible rules (no extra model call): code work -> Codex, quick text jobs -> DeepSeek (cheapest),
   // news and X/trends -> Grok, everything else -> Claude. A model whose key is missing is skipped.
-  var ASK_ORDER = ['claude', 'codex', 'deepseek', 'grok'];
+  var ASK_ORDER = ['claude', 'codex', 'deepseek', 'hermes', 'grok'];
   OS.routeAsk = function (text) {
     var t = String(text || '');
     var pick = /\b(code|coding|bug|fix|refactor|pr|pull request|deploy|build|test|tests|function|api|repo|github|script)\b/i.test(t) ? 'codex'
