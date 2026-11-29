@@ -4,6 +4,7 @@ What landed on `main` in `osman-jalloh-lab/Lavaal-`, newest first. One line per 
 
 New lines are added by the `os-activity-log` GitHub Action, which opens a draft PR for each merge (it never writes to `main`). Earlier lines below were copied from `git log origin/main --merges` on 26 Nov 2026.
 
+- 28 Nov 2026, 10:46 PM CT · a3173f5 · #191 · OS Progress: goals with steps fill their own %, plus What got done from the activity log
 - 28 Nov 2026, 10:41 PM CT · 749d410 · #189 · OS Outreach: show the emails Osman sent, from his Gmail Sent folder
 - 28 Nov 2026, 10:36 PM CT · 90788bd · #188 · OS: AI tab (AI models with Hermes + the AI council round table), desk chats under Agents, Money removed
 - 28 Nov 2026, 10:30 PM CT · 1b85a52 · #187 · OS Build: Your builds gallery, stopped and failed runs hidden, answers in plain language
