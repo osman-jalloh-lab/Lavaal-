@@ -5,7 +5,7 @@
   var OS = window.OS;
   var esc = OS.esc;
   var HORIZONS = [{ id: 'week', label: 'This week' }, { id: 'month', label: 'This month' }, { id: 'quarter', label: 'This quarter' }];
-  var PROJECTS = { lavaall: 'LAVAALL', saloneworks: 'SaloneWorks', salonehire: 'SaloneHire' };
+  var PROJECTS = { lavaall: 'LAVAALL', salonehire: 'SaloneHire' };
   // Other businesses come from the server's project groups (OS.businesses); then Personal and Other.
   (OS.businesses || []).forEach(function (b) { if (b.id !== 'all' && !PROJECTS[b.id]) PROJECTS[b.id] = b.label; });
   PROJECTS.personal = 'Personal';

@@ -25,7 +25,7 @@ const KRIO_ALIASES = Object.freeze([
   { alias: 'websait', business: 'web' },
 ]);
 
-const LABELS = Object.freeze({ lavaall: 'LAVAALL', salonehire: 'SaloneHire', web: 'LAVAALL Web', starlink: 'Starlink', saloneworks: 'SaloneWorks' });
+const LABELS = Object.freeze({ lavaall: 'LAVAALL', salonehire: 'SaloneHire', web: 'LAVAALL Web', starlink: 'Starlink' });
 const MIN_CONFIDENCE = 0.5;
 
 function norm(s) {
