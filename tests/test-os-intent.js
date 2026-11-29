@@ -28,7 +28,7 @@ function mockRes() {
     const r = I.routeIntent(t);
     check(`(c) "${t}" routes to web, not SaloneWorks`, r.business === 'web' && !r.ask);
   });
-  check('"Salone Works" still routes to saloneworks', I.routeIntent('Salone Works ranking').business === 'saloneworks');
+  check('"Salone Works" routes to SaloneHire (its codebase, not a separate business)', I.routeIntent('Salone Works ranking').business === 'salonehire');
 
   // (d) mixed or tiny phrases ask one question.
   const mixed = I.routeIntent('SaloneHire and SalonWeb launch');

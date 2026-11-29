@@ -778,3 +778,38 @@
 .os-root .pg-stepadd{display:flex;gap:6px;margin-top:8px}.os-root .pg-stepadd input{flex:1;min-width:0;padding:5px 9px;border-radius:var(--r-ctl);border:1px solid var(--edge);background:var(--bg);color:var(--text);font:inherit;font-size:12.5px}
 .os-root .pg-landed{margin-bottom:16px}.os-root .pg-landed ul{list-style:none;margin:0;padding:4px 16px 14px;display:grid;gap:6px;font-size:13px}
 .os-root .pg-landed li{display:grid;grid-template-columns:100px minmax(0,1fr);gap:10px}
+/* Outreach: what Osman sent, from Gmail */
+.os-root .sent-body{padding:4px 16px 16px}
+.os-root .sent-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
+.os-root .sent-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 12px;border-radius:var(--r-ctl);background:var(--bg)}
+.os-root .sent-row div{display:grid;gap:1px;min-width:0}.os-root .sent-row b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-root .sent-row p{grid-column:1/-1;margin:0;color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-root .sent-row time{font-size:11.5px;color:var(--muted);white-space:nowrap}
+/* AI council: the idea, three seats side by side in their agent colours, then the chair's plan */
+.os-root .rt{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media (max-width:980px){.os-root .rt{grid-template-columns:1fr}}
+.os-root .rt-main{display:grid;gap:16px;min-width:0}
+.os-root .rt-idea{padding:16px 18px}.os-root .rt-idea p{margin:4px 0 10px;font-size:14px}
+.os-root .rt-seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.os-root .rt-seat{border-radius:var(--r-lg,16px);box-shadow:var(--elev-0);padding:14px 16px;background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--ag,var(--line)) 14%,transparent),transparent 62%),var(--panel)}
+.os-root .rt-h{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}.os-root .rt-h b{color:var(--ag,var(--text))}.os-root .rt-h span{font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+.os-root .rt-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13.5px;line-height:21px}
+.os-root .rt-r2{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.os-root .rt-wait{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13px}
+.os-root .rt-plan{padding:18px 20px;box-shadow:var(--elev-2)}
+.os-root .rt-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.os-root .rt-list button{width:100%;text-align:left;padding:8px 10px;border-radius:var(--r-ctl);display:grid;gap:2px;font-size:13px}
+.os-root .rt-list button:hover{background:var(--hover)}.os-root .rt-list button.on{background:var(--accent-soft);color:var(--accent-ink)}
+.os-root .rt-list .dim{font-size:11.5px}
+/* Build page: the left column holds the composer and "Your builds" (fills the space beside the team panel) */
+.os-root .bx-main{display:grid;gap:16px;align-content:start;min-width:0}
+.os-root .bx-gallery{padding:18px}
+.os-root .gl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:6px}
+.os-root .gl-card{border-radius:var(--r-lg,16px);box-shadow:var(--elev-0);overflow:hidden;background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--ag,var(--line)) 12%,transparent),transparent 60%),var(--panel);display:grid}
+.os-root .gl-cover{display:grid;place-items:center;height:110px;background:var(--bg);overflow:hidden}
+.os-root .gl-cover img{width:100%;height:100%;object-fit:cover}
+.os-root .gl-type{font-size:12px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.os-root .gl-body{padding:10px 12px;display:grid;gap:3px;font-size:12.5px}.os-root .gl-body b{font-size:13px;line-height:18px}
+.os-root .gl-links{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px}.os-root .gl-links a{color:var(--accent-ink,var(--accent))}
+.os-root .bx-old{text-align:center;margin-top:6px}
+.os-root .px-answer{font-family:inherit}

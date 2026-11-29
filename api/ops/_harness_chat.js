@@ -20,7 +20,7 @@ const coding = require('./_harness_execute');
 const CATALOG = require('../../tools/lavaall-ai/projects.json');
 const RULES_PATH = path.join(__dirname, '../../tools/lavaall-ai/RULES.md');
 const HARNESS_STORE_KEY = 'lavaall-os-harness-v1';
-const VISIBLE_HARNESSES = ['codex', 'claude', 'deepseek', 'grok'];
+const VISIBLE_HARNESSES = ['codex', 'claude', 'deepseek', 'grok', 'hermes'];
 const MAX_MESSAGE = 8000;
 const MAX_HISTORY = 40;
 const MAX_LOG = 50;
@@ -617,7 +617,7 @@ async function handleChat(req, res, env, fetchImpl) {
     return true;
   }
   if (!keyFor(harness, env)) {
-    const needed = harness === 'codex' ? 'OPENAI_API_KEY' : harness === 'claude' ? 'ANTHROPIC_API_KEY' : harness === 'grok' ? 'XAI_API_KEY' : 'DEEPSEEK_API_KEY';
+    const needed = harness === 'codex' ? 'OPENAI_API_KEY' : harness === 'claude' ? 'ANTHROPIC_API_KEY' : harness === 'grok' ? 'XAI_API_KEY' : harness === 'hermes' ? 'OPENROUTER_API_KEY' : 'DEEPSEEK_API_KEY';
     json(res, 409, {
       error: 'key_missing',
       harness,

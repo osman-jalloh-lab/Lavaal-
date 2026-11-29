@@ -129,8 +129,9 @@ async function call(area, extra) {
   check('no gradient purple-to-pink, no glass blur', !/backdrop-filter|blur\(/.test(cssText));
 
   // 5. Shell behaviour contract.
-  const hints = ['G H', 'G U', 'G D', 'G T', 'G J', 'G O', 'G R', 'G N', 'G B', 'G C', 'G S', 'G ,', 'G A'];
-  check('all thirteen views with shortcuts', hints.every((h) => js.body.includes(`'${h}'`)));
+  // Money (G S) is gone (28 Nov 2026: spend shows on Home and Build); the AI council (G X) is new.
+  const hints = ['G H', 'G U', 'G D', 'G T', 'G J', 'G O', 'G R', 'G N', 'G B', 'G C', 'G X', 'G ,', 'G A'];
+  check('all thirteen views with shortcuts', hints.every((h) => js.body.includes(`'${h}'`)) && !js.body.includes("'G S'"));
   check('palette offers Open Brain graph and Search Brain', js.body.includes('Open Brain graph') && js.body.includes('Search Brain'));
   check('clock is Chicago time', js.body.includes('America/Chicago') && js.body.includes("' CT'"));
   check('theme is persisted defensively', /try \{[^}]*localStorage/.test(js.body));
@@ -147,8 +148,10 @@ async function call(area, extra) {
   const savedSrc = fs.readFileSync(path.join(root, 'api/os/_client/saved.js'), 'utf8');
   const googleSrc = fs.readFileSync(path.join(root, 'api/os/_client/google.js'), 'utf8');
   const buildSrc = fs.readFileSync(path.join(root, 'api/os/_client/build.js'), 'utf8');
+  const tableSrc = fs.readFileSync(path.join(root, 'api/os/_client/roundtable.js'), 'utf8');
+  check('roundtable.js (AI council) has one same-origin fetch, to /ops/os/council only', (tableSrc.match(/window\.fetch\(/g) || []).length === 1 && /window\.fetch\('\/ops\/os\/council' \+ path/.test(tableSrc) && /credentials: 'same-origin'/.test(tableSrc) && !/https?:\/\//.test(tableSrc.replace(/\/\*[\s\S]*?\*\//g, '')));
   check('build.js has one same-origin fetch, to /ops/os/builder only', (buildSrc.match(/window\.fetch\(/g) || []).length === 1 && /window\.fetch\('\/ops\/os\/builder' \+ path/.test(buildSrc) && /credentials: 'same-origin'/.test(buildSrc) && !/https?:\/\//.test(buildSrc.replace(/\/\*[\s\S]*?\*\//g, '')));
-  check('app.js fetch call sites: talk.js, harness.js, inbox.js (read-only GET), saved.js (/ops/os/saved), build.js (/ops/os/builder), google.js (same-origin helper), and two in voice.js (same-origin helper, OpenAI Realtime offer)', fetchCount === 8
+  check('app.js fetch call sites: talk.js, harness.js, inbox.js (read-only GET), saved.js (/ops/os/saved), build.js (/ops/os/builder), roundtable.js (/ops/os/council), google.js (same-origin helper), and two in voice.js (same-origin helper, OpenAI Realtime offer)', fetchCount === 9
     && (googleSrc.match(/window\.fetch\(/g) || []).length === 1 && /credentials: 'same-origin'/.test(googleSrc) && !/https?:\/\/[^'"]*googleapis/.test(googleSrc)
     && (inboxSrc.match(/window\.fetch\(/g) || []).length === 1 && /window\.fetch\('\/ops\/os\/inbox'/.test(inboxSrc) && !/method: 'POST'/.test(inboxSrc)
     && (savedSrc.match(/window\.fetch\(/g) || []).length === 1 && /window\.fetch\('\/ops\/os\/saved'/.test(savedSrc) && /credentials: 'same-origin'/.test(savedSrc)

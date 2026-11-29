@@ -11,7 +11,8 @@
     { id: 'codex', label: 'ChatGPT (Codex)' },
     { id: 'claude', label: 'Claude' },
     { id: 'deepseek', label: 'DeepSeek' },
-    { id: 'grok', label: 'Grok' }
+    { id: 'grok', label: 'Grok' },
+    { id: 'hermes', label: 'Hermes' }
   ];
   var CLAUDE_MODELS = [
     { id: 'sonnet', label: 'Sonnet' },

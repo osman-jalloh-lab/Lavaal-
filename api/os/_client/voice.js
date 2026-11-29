@@ -7,7 +7,7 @@
   'use strict';
   var OS = window.OS;
   var esc = OS.esc;
-  var VIEWS = ['home', 'build', 'progress', 'recap', 'inbox', 'calendar', 'saved', 'talk', 'harness', 'decisions', 'outreach', 'spend', 'notes', 'brain', 'desks', 'routines', 'council', 'settings'];
+  var VIEWS = ['home', 'build', 'progress', 'recap', 'inbox', 'calendar', 'saved', 'talk', 'harness', 'decisions', 'outreach', 'notes', 'brain', 'desks', 'routines', 'council', 'roundtable', 'settings'];
 
   var pc = null, dc = null, mic = null, audio = null, live = false, busy = false;
   var you = '', jarvis = '';
@@ -58,6 +58,13 @@
         var text = r.ok ? (r.body.ask ? r.body.ask + ' Say it again with the business name.' : (r.body.reply || 'It came back empty.')) : (r.body.message || r.body.error || 'The OS could not answer (HTTP ' + r.status + ').');
         toolResult(callId, text);
       }).catch(function () { toolResult(callId, 'The OS could not be reached.'); });
+      return;
+    }
+    if (name === 'ask_council') {
+      var idea = String(args.idea || '').slice(0, 4000);
+      if (!idea.trim()) { toolResult(callId, 'I need the idea first.'); return; }
+      if (OS.startCouncil) { OS.startCouncil(idea); toolResult(callId, 'The AI council has the idea and is debating it on the AI council page. The plan will be there in about a minute.'); }
+      else toolResult(callId, 'The AI council page is not available.');
       return;
     }
     if (name === 'save_memory') {

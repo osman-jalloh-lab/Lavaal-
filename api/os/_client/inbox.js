@@ -99,12 +99,17 @@
       '<section class="card mail-pane">' + reader(current, label) + '</section></div>';
   }
 
+  // The one read of /ops/os/inbox: the Inbox, and Outreach's Sent list (box 'sent'). GET only.
+  function mail(box, fresh) {
+    var q = [box === 'sent' ? 'box=sent' : '', fresh ? 'fresh=1' : ''].filter(Boolean).join('&');
+    return window.fetch('/ops/os/inbox' + (q ? '?' + q : ''), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (res) { return res.json().catch(function () { return {}; }).then(function (d) { return res.ok ? d : { error: d.error || ('HTTP ' + res.status), message: d.message }; }); })
+      .catch(function () { return { error: 'network', message: 'The inbox could not be reached.' }; });
+  }
+  OS.loadMail = mail;
   function load(root, fresh) {
     var host = root.querySelector('#inbox-body');
-    window.fetch('/ops/os/inbox' + (fresh ? '?fresh=1' : ''), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-      .then(function (res) { return res.json().catch(function () { return {}; }).then(function (d) { return res.ok ? d : { error: d.error || ('HTTP ' + res.status), message: d.message }; }); })
-      .catch(function () { return { error: 'network', message: 'The inbox could not be reached.' }; })
-      .then(function (data) { last = data; if (host) host.innerHTML = body(data); });
+    mail('inbox', fresh).then(function (data) { last = data; if (host) host.innerHTML = body(data); });
   }
 
   OS.inboxBody = body;
