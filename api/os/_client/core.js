@@ -126,18 +126,23 @@
   var BUSINESSES = [
     { id: 'all', label: 'All businesses' },
     { id: 'lavaall', label: 'LAVAALL' },
-    { id: 'saloneworks', label: 'SaloneWorks' },
-    { id: 'salonehire', label: 'SaloneHire' }
+    { id: 'web', label: 'LAVAALL Web' }
   ];
+  // Osman, 28 Nov 2026: four businesses (LAVAALL, LAVAALL Web, his private group, SaloneHire). SaloneWorks is SaloneHire's codebase, not a business of its own, so a group
+  // or an old item called saloneworks belongs to SaloneHire.
+  var SAME_AS = { saloneworks: 'salonehire', 'salone-works': 'salonehire' };
   ((OS.data.harness && OS.data.harness.groups) || []).forEach(function (g) {
     var id = String(g && g.id || '');
-    if (/^[a-z0-9-]{2,40}$/.test(id) && !BUSINESSES.some(function (b) { return b.id === id; })) BUSINESSES.push({ id: id, label: String(g.label || id) });
+    if (SAME_AS[id]) return;
+    if (/^[a-z0-9-]{2,40}$/.test(id) && id !== 'salonehire' && !BUSINESSES.some(function (b) { return b.id === id; })) BUSINESSES.push({ id: id, label: String(g.label || id) });
   });
+  // Private groups (from the server data, never named in shipped code) sit before SaloneHire, which comes last.
+  BUSINESSES.push({ id: 'salonehire', label: 'SaloneHire' });
   // Which business a Build item or goal belongs to, from its project id.
-  var BUSINESS_OF = { 'lavaall-os': 'lavaall', website: 'lavaall', agents: 'lavaall', lavaall: 'lavaall', saloneworks: 'saloneworks', salonehire: 'salonehire' };
+  var BUSINESS_OF = { 'lavaall-os': 'lavaall', website: 'lavaall', agents: 'lavaall', lavaall: 'lavaall', saloneworks: 'salonehire', 'salone-works': 'salonehire', salonehire: 'salonehire' };
   BUSINESSES.forEach(function (b) { if (b.id !== 'all' && !BUSINESS_OF[b.id]) BUSINESS_OF[b.id] = b.id; });
   var business = 'all';
-  try { var saved = localStorage.getItem('os-business'); if (saved && BUSINESS_OF[saved] || saved === 'all') business = saved || 'all'; } catch (e) { /* default */ }
+  try { var saved = localStorage.getItem('os-business'); if (SAME_AS[saved]) saved = SAME_AS[saved]; if (saved && BUSINESS_OF[saved] || saved === 'all') business = saved || 'all'; } catch (e) { /* default */ }
   OS.businesses = BUSINESSES;
   OS.businessOf = function (project) { return BUSINESS_OF[project] || 'lavaall'; };
   OS.business = function () { return business; };

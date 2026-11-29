@@ -19,7 +19,7 @@ const KEY = 'lavaall-os-knowledge-cache-v1';
 const REPO_NEW_FILE = 'https://github.com/osman-jalloh-lab/Lavaal-/new/main';
 const ROOT = 'docs/os/knowledge/';
 const MAX_NOTE = 2000;
-const BUSINESSES = Object.freeze(['lavaall', 'web', 'salonehire', 'saloneworks', 'starlink']);
+const BUSINESSES = Object.freeze(['lavaall', 'web', 'salonehire', 'starlink']);
 
 function routeOf(req) {
   const q = queryOf(req);
