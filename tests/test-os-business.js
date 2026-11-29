@@ -25,7 +25,7 @@ function loadOS(stored) {
 
 {
   const { OS } = loadOS();
-  check('the switch lists All, the three named businesses, and other groups from the server data', OS.businesses.map((b) => b.id).join() === 'all,lavaall,saloneworks,salonehire,fourth-line' && OS.businessLabel('fourth-line') === 'Fourth line');
+  check('the switch lists All, LAVAALL, LAVAALL Web, other groups from the server data, then SaloneHire (no SaloneWorks)', OS.businesses.map((b) => b.id).join() === 'all,lavaall,web,fourth-line,salonehire' && OS.businessLabel('fourth-line') === 'Fourth line');
   check('starts on All businesses', OS.business() === 'all' && OS.inBusiness('salonehire') && OS.inBusiness('lavaall-os'));
   check('LAVAALL owns the OS, website and agents items', ['lavaall-os', 'website', 'agents', 'lavaall'].every((p) => OS.businessOf(p) === 'lavaall') && OS.businessOf('fourth-line') === 'fourth-line');
 }
@@ -56,8 +56,12 @@ function loadOS(stored) {
 }
 
 {
+  const { OS } = loadOS('salonehire');
+  check('the remembered business comes back on the next visit', OS.business() === 'salonehire');
+}
+{
   const { OS } = loadOS('saloneworks');
-  check('the remembered business comes back on the next visit', OS.business() === 'saloneworks');
+  check('an old remembered "saloneworks" now opens SaloneHire (SaloneWorks is its codebase)', OS.business() === 'salonehire' && OS.businessOf('saloneworks') === 'salonehire');
 }
 
 const failed = results.filter((r) => !r.pass);

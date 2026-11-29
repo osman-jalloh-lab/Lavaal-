@@ -257,6 +257,17 @@ const kinds = (p) => p.steps.map((s) => `${s.kind}:${s.agent}`).join(' > ');
     check('hermes: no OpenRouter key means no call', (await harness.runHarness('hermes', 'nousresearch/hermes-4-405b', { system: 's', user: 'u' }, {}, or)).error === 'key_missing');
     check('hermes: on the team, in Check now, and with its own colour', /id: 'hermes'/.test(page) && /'hermes', 'codex-chat'\]\.map/.test(fs.readFileSync(path.join(root, 'api/ops/_os_pm.js'), 'utf8')) && /--ag-hermes/.test(fs.readFileSync(path.join(root, 'api/os/_client/os.css'), 'utf8')));
   }
+  {
+    const vm = require('vm');
+    const src = fs.readFileSync(path.join(root, 'api/os/_client/build.js'), 'utf8');
+    const m = /function plain\(t\) \{[\s\S]*?\n  \}/.exec(src);
+    const plain = m ? vm.runInNewContext('(' + m[0] + ')') : null;
+    const got = plain ? plain('## Top 3\n\n- **Fasthire SL**: jobs board\n* *Kabbie* app\n1. `Jobberman`\n---\nDone.') : '';
+    check('answers show in plain language: no asterisks, # headings, bullet dashes or code marks', plain && !/[*#`]/.test(got) && !/^\s*[-*]\s/m.test(got) && /Fasthire SL: jobs board/.test(got) && /Kabbie app/.test(got) && /Jobberman/.test(got));
+    const rp = pm.planGoal('what is the SaloneHire launch date?');
+    check('answer prompts ask the model for plain sentences, no Markdown', /no Markdown, no asterisks/.test(pm.stepPrompt(rp, rp.steps[0]).system));
+  }
+  check('Build page: stopped and failed runs are hidden behind one link; Your builds fills the space beside the team', /data-show-old/.test(page) && /Your builds/.test(page) && /id="bx-gallery"/.test(page) && /from any device/.test(page));
   check('the Build page shows a direct answer on the card, with no repo or branch', /px-answer/.test(page) && /an answer, no code and no PR/.test(page));
 
   const failed = results.filter((r) => !r.pass);

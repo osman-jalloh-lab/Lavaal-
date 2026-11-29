@@ -42,6 +42,7 @@ const { handleSaved } = require('./_os_saved');
 const { handleKnowledge } = require('./_os_knowledge');
 const { handleBuilder } = require('./_os_builder');
 const { handlePm } = require('./_os_pm');
+const { handleCouncil } = require('./_os_council');
 const { handleCeoAssign, onDeskThreadPoll, synthesizeOpenAssigns } = require('./_assign');
 const {
   confirmInboxSend,
@@ -754,6 +755,7 @@ async function opsDispatch(req, res) {
   if (await handleSaved(req, res)) return;
   if (await handleKnowledge(req, res)) return;
   if (await handlePm(req, res)) return;
+  if (await handleCouncil(req, res)) return;
   if (await handleBuilder(req, res)) return;
   if (await handleHarnessChat(req, res)) return;
   if (await handleKitsApi(req, res)) return;

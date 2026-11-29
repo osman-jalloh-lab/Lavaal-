@@ -94,13 +94,14 @@ function req(url, method, body) { return { url, method: method || 'GET', headers
   check('composePrompt still builds', typeof composePrompt === 'function');
 
   // 5b. Phase 1: business folders, aliases, sources, public pack untouched.
-  ['lavaall', 'starlink', 'salonehire', 'web', 'saloneworks'].forEach((b) => {
+  ['lavaall', 'starlink', 'salonehire', 'web'].forEach((b) => {
     check(`${b}/ has README.md and SOURCES.md`, ['README.md', 'SOURCES.md'].every((f) => fs.existsSync(path.join(root, 'docs/os/knowledge', b, f))));
     check(`${b} brief reaches chat`, K.briefFor(b).length > 40);
   });
   check('starlink/ has its RULES.md', /No Starlink in public copy/.test(fs.readFileSync(path.join(root, 'docs/os/knowledge/starlink/RULES.md'), 'utf8')));
   check('no salonweb/ folder', !fs.existsSync(path.join(root, 'docs/os/knowledge/salonweb')));
-  [['SalonWeb', 'web'], ['Laval Web', 'web'], ['LAVAALL Web', 'web'], ['open /web/', 'web'], ['Salone Works', 'saloneworks'], ['salon walks', 'saloneworks'],
+  check('no saloneworks/ folder: SaloneWorks is SaloneHire\'s codebase, folded into salonehire/', !fs.existsSync(path.join(root, 'docs/os/knowledge/saloneworks')) && /Codebase \(SaloneWorks\)/.test(K.briefFor('salonehire')));
+  [['SalonWeb', 'web'], ['Laval Web', 'web'], ['LAVAALL Web', 'web'], ['open /web/', 'web'], ['Salone Works', 'salonehire'], ['salon walks', 'salonehire'],
     ['SaloneHire', 'salonehire'], ['salon hire', 'salonehire'], ['Starlink v4', 'starlink'], ['LAVAALL', 'lavaall'], ['the weather', '']]
     .forEach(([t, want]) => check(`"${t}" routes to ${want || 'nothing'}`, K.resolveBusiness(t) === want));
   check('every committed brief line is sourced', K.PACK.files.every((f) => unsourcedLines(f.path, f.text).length === 0));
