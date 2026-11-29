@@ -211,9 +211,10 @@ async function sendGmailMessage({ to, subject, text, html }) {
   return { via: 'gmail', status: response.status };
 }
 
-async function listGmailThreads({ max } = {}) {
+// box: 'inbox' (default) or 'sent'. Only these two queries are ever sent to Gmail.
+async function listGmailThreads({ max, box } = {}) {
   const limit = Number.isFinite(max) ? Math.min(max, 20) : 12;
-  const list = await gmailRequest(`threads?maxResults=${limit}&q=${encodeURIComponent('in:inbox')}`);
+  const list = await gmailRequest(`threads?maxResults=${limit}&q=${encodeURIComponent(box === 'sent' ? 'in:sent' : 'in:inbox')}`);
   if (!list.ok) throw deliveryError('list', list.status);
   const payload = await list.json();
   const threads = Array.isArray(payload.threads) ? payload.threads.slice(0, limit) : [];
