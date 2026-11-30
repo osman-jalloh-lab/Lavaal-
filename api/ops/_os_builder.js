@@ -113,7 +113,7 @@ function progressKey(env, id) { return jobKey(env, id) + ':progress'; }
 // A file a build made, kept for the Build page's "What it made" list (scripts/os-runner/outputs.js).
 function outputKey(env, id, n) { return jobKey(env, id) + ':file:' + n; }
 const OUTPUT_TYPES = ['text/html', 'image/svg+xml', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'text/plain'];
-const PROGRESS_STATES = ['running', 'needs_you', 'draft_opened', 'no_changes', 'failed', 'preview_made'];
+const PROGRESS_STATES = ['running', 'needs_you', 'draft_opened', 'no_changes', 'failed', 'preview_made', 'made'];
 
 // Cards: while a Claude build runs, the runner may park the job as 'needs_you' with job.ask = { rid, kind, tool,
 // detail, questions, expiresAt }. kind 'approval' asks to allow one tool call once; kind 'question' is Claude asking

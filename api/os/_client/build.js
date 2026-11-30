@@ -87,7 +87,7 @@
     { id: 'claude-opus', label: 'Claude Opus', role: 'Big builds', box: true }
   ];
   var KIND = { research: 'Research', answer: 'Answer', design: 'Design', draft: 'Write', build: 'Build' };
-  var STATE = { needs_you: 'Waiting on you', waiting: 'Waiting', running: 'Working', done: 'Done', failed: 'Failed', blocked: 'Blocked', queued: 'Queued for the box', held: 'Waiting', cancelled: 'Cancelled' };
+  var STATE = { made: 'Made', preview_made: 'Preview made', draft_opened: 'Draft PR open', no_changes: 'No changes', needs_you: 'Waiting on you', waiting: 'Waiting', running: 'Working', done: 'Done', failed: 'Failed', blocked: 'Blocked', queued: 'Queued for the box', held: 'Waiting', cancelled: 'Cancelled' };
   var mode = 'team';
   var jobs = null;
   var budget = null;
@@ -325,7 +325,7 @@
   // ---- your builds: everything the builders made, viewable from any device (the files live with the OS, not the PC) ----
   function galleryHtml() {
     if (jobs === null) return '<div class="bx-k">Your builds</div><p class="note">Loading…</p>';
-    var done = (jobs || []).filter(function (j) { return j.state === 'draft_opened' && j.result; })
+    var done = (jobs || []).filter(function (j) { return (j.state === 'draft_opened' || j.state === 'made') && j.result; })
       .sort(function (a, b) { return String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')); });
     var head = '<div class="bx-k">Your builds' + (done.length ? ' <span class="dim">' + done.length + '</span>' : '') + '</div>';
     if (!done.length) return head + '<p class="note">What the team builds shows here: pages, flyers, images and files. Open them from any device, at home or at work. The copy on your PC stays on your PC.</p>';

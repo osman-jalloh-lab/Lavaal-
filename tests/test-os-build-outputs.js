@@ -158,6 +158,23 @@ const req = (url, method, body) => ({ url, method, headers: { accept: 'applicati
     const pg = fs.readFileSync(path.join(root, 'api/os/_client/build.js'), 'utf8');
     check('the Build page offers Make a preview on old builds, shows it is making one, and no longer sends the cover to the repo', /data-mkprev="/.test(pg) && /builderApi\('POST', '\/preview', \{ job_id:/.test(pg) && /Making a preview…/.test(pg) && !/r\.previewUrl \|\| r\.prUrl \|\| '#'/.test(pg));
   }
+  // 7. A build that makes the thing itself as a page and changes no code (30 Nov 2026: "it says done, but I'm not seeing it").
+  {
+    const kv = fakeKv();
+    const env = { KV_REST_API_URL: 'https://kv.test', KV_REST_API_TOKEN: 't', OS_RUNNER_ENABLED: '1', OS_BUILDER_MONTHLY_CAP_USD: '50', OS_RUNNER_CODEX_BILLING: 'plan' };
+    await builder.handleBuilder(req('/ops/os/builder/approve', 'POST', { repo: 'osman-jalloh-lab/saloneworks', branch: 'os-build/one-page-flyer', objective: 'Make a one page flyer for SaloneHire.' }), mockRes(), { env, fetchImpl: kv.fetchImpl, session: FOUNDER });
+    let checked = false;
+    const out = await runner.tick({ env, fetchImpl: kv.fetchImpl, adapter: {
+      async execute(j, t, start) { await start(); return { sha: '', prUrl: '', tests: 'passed; no code changes', madeOnly: true, made: [], localFolder: 'C:\\Users\\osman\\Desktop\\LAVAALL Builds\\x', previews: [{ path: 'os-previews/flyer.png', type: 'image/png', size: 4, data: 'iVBORw==' }, { path: 'os-previews/flyer.html', type: 'text/html', size: 14, data: Buffer.from('<h1>Flyer</h1>').toString('base64') }] }; },
+      async githubGet() { checked = true; return null; }, async recordActivity() { return true; }, cleanup() {} } });
+    check('a flyer made as a page (no code changes) is kept: state Made, pictures stored, Desktop folder noted, no PR looked for', out.state === 'made' && !checked && out.result.outputs.map((o) => o.path).join() === 'os-previews/flyer.png,os-previews/flyer.html' && /LAVAALL Builds/.test(out.result.localFolder) && !out.result.prUrl
+      && JSON.parse(kv.store.get(builder.outputKey(env, out.id, 1))).type === 'text/html');
+    const src = fs.readFileSync(path.join(root, 'scripts/os-runner/index.js'), 'utf8');
+    check('the runner keeps the lifted previews when there is nothing to commit, instead of returning no changes', /if \(!lifted\.length\) return \{ sha: '', prUrl: '', tests: 'passed; no changes'/.test(src) && /madeOnly: true, previews: shownOnly/.test(src));
+    const pmSrc = fs.readFileSync(path.join(root, 'api/ops/_os_pm.js'), 'utf8');
+    const pg = fs.readFileSync(path.join(root, 'api/os/_client/build.js'), 'utf8');
+    check('the plan step counts Made as done, and Your builds shows Made builds', /job\.state === 'draft_opened' \|\| job\.state === 'made' \? 'done'/.test(pmSrc) && /j\.state === 'draft_opened' \|\| j\.state === 'made'/.test(pg));
+  }
   const page = fs.readFileSync(path.join(root, 'api/os/_client/build.js'), 'utf8');
   check('the Build page puts See it and Live preview first, before the file list and the PR', /gl-see/.test(page) && /See it/.test(page) && /Live preview/.test(page) && /os-previews/.test(page));
   check('the Build page shows "What it made" with Open links and the PC folder', /What it made/.test(page) && /\/ops\/os\/builder\/file\?job=/.test(page) && /Copy on your PC/.test(page));
