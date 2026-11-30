@@ -331,9 +331,13 @@
       var cover = img ? '<img src="' + esc(fileUrl(j, img.n)) + '" alt="" loading="lazy">' : '<span class="gl-type">' + esc(page ? 'Page' : (r.made && r.made.length ? r.made.length + (r.made.length === 1 ? ' file' : ' files') : 'Change')) + '</span>';
       var see = page ? '<a class="btn pri gl-see" href="' + esc(fileUrl(j, page.n)) + '" target="_blank" rel="noopener">See it</a>' : img ? '<a class="btn pri gl-see" href="' + esc(fileUrl(j, img.n)) + '" target="_blank" rel="noopener">See it</a>' : '';
       var live = r.previewUrl ? '<a href="' + esc(r.previewUrl) + '" target="_blank" rel="noopener">Live preview</a>' : '';
-      var opens = see + live + outs.filter(function (o) { return o !== page && o !== img && !isPrev(o); }).slice(0, 2).map(function (o) { return '<a href="' + esc(fileUrl(j, o.n)) + '" target="_blank" rel="noopener">Open ' + esc(o.path.split('/').pop()) + '</a>'; }).join('');
+      // A build from before builds left previews: offer to make one (the box draws it from the build's branch).
+      var making = !page && !img && (jobs || []).some(function (x) { return x.previewOf === j.id && ['queued', 'running', 'needs_you'].indexOf(x.state) !== -1; });
+      var mk = page || img ? '' : making ? '<span class="dim gl-mk"><i class="lp-pulse" aria-hidden="true"></i>Making a preview…</span>' : '<button type="button" class="btn pri gl-see" data-mkprev="' + esc(j.id) + '">Make a preview</button>';
+      var opens = see + mk + live + outs.filter(function (o) { return o !== page && o !== img && !isPrev(o); }).slice(0, 2).map(function (o) { return '<a href="' + esc(fileUrl(j, o.n)) + '" target="_blank" rel="noopener">Open ' + esc(o.path.split('/').pop()) + '</a>'; }).join('');
       return '<article class="gl-card" data-agent="' + esc(j.executor === 'claude' ? (j.model === 'opus' ? 'claude-opus' : 'claude-sonnet') : 'codex') + '">' +
-        '<a class="gl-cover" href="' + esc(page ? fileUrl(j, page.n) : img ? fileUrl(j, img.n) : r.previewUrl || r.prUrl || '#') + '" target="_blank" rel="noopener">' + cover + '</a>' +
+        (page || img || r.previewUrl ? '<a class="gl-cover" href="' + esc(page ? fileUrl(j, page.n) : img ? fileUrl(j, img.n) : r.previewUrl) + '" target="_blank" rel="noopener">' + cover + '</a>'
+          : '<div class="gl-cover">' + cover + '</div>') +
         '<div class="gl-body"><b>' + esc(String(j.objective || '').slice(0, 80)) + '</b><span class="dim">' + esc(who) + (j.updatedAt ? ' · ' + esc(ago(j.updatedAt)) : '') + '</span>' +
         '<div class="gl-links">' + opens + (r.prUrl ? '<a href="' + esc(r.prUrl) + '" target="_blank" rel="noopener">Draft PR</a>' : '') + '</div></div></article>';
     }).join('') + '</div>';
@@ -424,6 +428,14 @@
           .then(function () { say(root, 'Retrying. Keep this page open while it runs.'); return loadAll(root); })
           .then(function () { tickPlans(root); })
           .catch(function (err) { say(root, 'Could not retry: ' + err.message.replace(/_/g, ' ') + '.'); });
+        return;
+      }
+      var mkp = t.closest('[data-mkprev]');
+      if (mkp) {
+        mkp.disabled = true;
+        builderApi('POST', '/preview', { job_id: mkp.getAttribute('data-mkprev') })
+          .then(function () { say(root, 'Making a preview on your PC. It shows on the card in a few minutes; nothing in the build changes.'); return loadAll(root); })
+          .catch(function (err) { mkp.disabled = false; say(root, 'Could not start the preview: ' + err.message.replace(/_/g, ' ') + '.'); });
         return;
       }
       if (t.closest('[data-show-old]')) { showOld = !showOld; paintProjects(root); return; }

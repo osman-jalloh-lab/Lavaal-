@@ -124,6 +124,40 @@ const req = (url, method, body) => ({ url, method, headers: { accept: 'applicati
     const src = fs.readFileSync(path.join(root, 'scripts/os-runner/index.js'), 'utf8');
     check('the picture is taken with scripts off, a throwaway profile, and a 30 s limit', /scriptEnabled=false/.test(src) && /--user-data-dir=\$\{profile\}/.test(src) && /timeout: 30000/.test(src));
   }
+  // 6. Make a preview for a build from before builds left previews (29 Nov 2026: old builds still opened the repo).
+  {
+    const kv = fakeKv();
+    const env = { KV_REST_API_URL: 'https://kv.test', KV_REST_API_TOKEN: 't', OS_RUNNER_ENABLED: '1', OS_BUILDER_MONTHLY_CAP_USD: '50', OS_RUNNER_CODEX_BILLING: 'plan' };
+    const hitB = async (url, body, session) => { const res = mockRes(); await builder.handleBuilder(req(url, 'POST', body), res, { env, fetchImpl: kv.fetchImpl, session: session === undefined ? FOUNDER : session }); return { res, out: JSON.parse(res.body || '{}') }; };
+    await hitB('/ops/os/builder/approve', { repo: 'osman-jalloh-lab/saloneworks', branch: 'os-build/flyer-old', objective: 'Build a launch flyer.' });
+    const sha = 'd'.repeat(40);
+    const old = await runner.tick({ env, fetchImpl: kv.fetchImpl, adapter: {
+      async execute(j, t, start) { await start(); return { sha, prUrl: 'https://github.com/osman-jalloh-lab/saloneworks/pull/91', tests: 'passed', made: ['templates/flyer.html'], previews: [{ path: 'notes.txt', type: 'text/plain', size: 2, data: 'aGk=' }] }; },
+      async githubGet() { return { draft: true, state: 'open', merged: false, head: { ref: 'os-build/flyer-old', sha, repo: { full_name: 'osman-jalloh-lab/saloneworks' } }, base: { ref: 'main' } }; },
+      async recordActivity() { return true; }, cleanup() {} } });
+    check('an old build has no preview to see', old.state === 'draft_opened' && !old.result.outputs.some((o) => /^os-previews\//.test(o.path)));
+    const stranger = await hitB('/ops/os/builder/preview', { job_id: old.id }, { email: 'drake@example.com' });
+    const nojob = await hitB('/ops/os/builder/preview', { job_id: 'job-00000000-0000-0000-0000-000000000000' });
+    check('only Osman can ask, and only for a real finished build', stranger.res.statusCode === 403 && nojob.res.statusCode === 404);
+    const mk = await hitB('/ops/os/builder/preview', { job_id: old.id });
+    const again = await hitB('/ops/os/builder/preview', { job_id: old.id });
+    const pj = JSON.parse(kv.store.get(builder.jobKey(env, mk.out.job_id)));
+    check('Make a preview queues one preview-only job on the same branch, with its own approval; a second click reuses it', mk.res.statusCode === 201 && again.out.job_id === mk.out.job_id && again.out.already === true && pj.previewOf === old.id && pj.branch === 'os-build/flyer-old' && pj.repo === 'osman-jalloh-lab/saloneworks' && /^Preview only, no code changes: Build a launch flyer\./.test(pj.objective) && pj.approvalId);
+    check('the preview job tells the builder to change nothing and draw what the branch built', /Do not change, fix or add anything/.test(runner.promptFor(pj, ['templates/flyer.html'])) && /templates\/flyer\.html/.test(runner.promptFor(pj, ['templates/flyer.html'])) && /os-previews\/<short-name>\.html/.test(runner.promptFor(pj)));
+    let pushed = false;
+    const done = await runner.tick({ env, fetchImpl: kv.fetchImpl, adapter: {
+      async execute(j, t, start) { await start(); return { sha: '', prUrl: '', previewOnly: true, tests: 'not run (preview only)', previews: [{ path: 'os-previews/flyer.png', type: 'image/png', size: 4, data: 'iVBORw==' }, { path: 'os-previews/flyer.html', type: 'text/html', size: 14, data: Buffer.from('<h1>Flyer</h1>').toString('base64') }] }; },
+      async githubGet() { pushed = true; return null; }, async recordActivity() { pushed = true; return true; }, cleanup() {} } });
+    const src = JSON.parse(kv.store.get(builder.jobKey(env, old.id)));
+    check('the preview lands on the old build: picture and page first, its own files kept, nothing pushed', done.state === 'preview_made' && !pushed && src.state === 'draft_opened' && src.result.prUrl === 'https://github.com/osman-jalloh-lab/saloneworks/pull/91'
+      && src.result.outputs.map((o) => o.path).join() === 'os-previews/flyer.png,os-previews/flyer.html,notes.txt' && src.result.outputs[0].n === 1 && src.result.outputs[2].n === 0
+      && JSON.parse(kv.store.get(builder.outputKey(env, old.id, 2))).type === 'text/html');
+    check('once made, the build can ask again later (the pending mark is cleared)', !kv.store.has(builder.jobKey(env, old.id) + ':preview'));
+    const ofPreview = await hitB('/ops/os/builder/preview', { job_id: done.id });
+    check('a preview job itself cannot be previewed', ofPreview.res.statusCode === 404);
+    const pg = fs.readFileSync(path.join(root, 'api/os/_client/build.js'), 'utf8');
+    check('the Build page offers Make a preview on old builds, shows it is making one, and no longer sends the cover to the repo', /data-mkprev="/.test(pg) && /builderApi\('POST', '\/preview', \{ job_id:/.test(pg) && /Making a preview…/.test(pg) && !/r\.previewUrl \|\| r\.prUrl \|\| '#'/.test(pg));
+  }
   const page = fs.readFileSync(path.join(root, 'api/os/_client/build.js'), 'utf8');
   check('the Build page puts See it and Live preview first, before the file list and the PR', /gl-see/.test(page) && /See it/.test(page) && /Live preview/.test(page) && /os-previews/.test(page));
   check('the Build page shows "What it made" with Open links and the PC folder', /What it made/.test(page) && /\/ops\/os\/builder\/file\?job=/.test(page) && /Copy on your PC/.test(page));
