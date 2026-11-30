@@ -216,9 +216,13 @@
     if (connected === false) return head + '<div class="empty"><b>Connect Google to see your calendar here.</b><small><a href="#calendar">Open Calendar</a></small></div>';
     if (err) return head + '<div class="empty"><b>' + esc(err) + '</b></div>';
     if (!list) return head + '<div class="empty"><b>Loading…</b></div>';
-    if (!list.length) return head + '<div class="empty"><b>Nothing in the next two weeks.</b></div>';
     var now = Date.now();
-    return head + nowNextHtml(list, now) + list.slice(0, 5).map(function (e) {
+    // Osman (29 Nov 2026): the Home calendar shows the grid, today and the next two days, hour by hour.
+    var grid = '<div class="hm-cal">' + gridHtml(list, { from: dayStart(now), days: 3 }, now) + '</div>';
+    if (!list.length) return head + grid + '<div class="empty"><b>Nothing in the next two weeks.</b></div>';
+    // Under the grid, the next few events with a countdown ("in 25 min"), the furthest ones too.
+    var coming = list.filter(function (e) { return Date.parse(e.end || e.start) > now; });
+    return head + nowNextHtml(list, now) + grid + coming.slice(0, 5).map(function (e) {
       var ms = Date.parse(e.start);
       var soon = ms > now && ms - now < DAYMS && !e.allDay ? '<span class="cal-soon">' + esc(until(ms, now)) + '</span>' : '';
       return '<div class="cal-row"><span class="cal-when num">' + esc(when(e)) + '</span><span class="cal-title">' + esc(e.title) + (e.calendar ? ' · ' + esc(e.calendar) : '') + '</span>' + soon + '</div>';
@@ -230,8 +234,13 @@
     if (!host) return;
     host.innerHTML = homeCal(null);
     var last = null;
+    function toNow() {
+      var line = host.querySelector && host.querySelector('[data-nowline]'), sc = host.querySelector && host.querySelector('.cal-scroll');
+      if (line && sc) sc.scrollTop = Math.max(0, parseFloat(line.style.top) - 90);
+    }
     function load() {
-      return api('/ops/os/calendar').then(function (d) { last = d.events || []; if (host.isConnected !== false) host.innerHTML = homeCal(last); });
+      // From the start of today, so this morning's meetings sit in the grid too.
+      return api('/ops/os/calendar?from=' + dayStart(Date.now()) + '&days=14').then(function (d) { last = d.events || []; if (host.isConnected !== false) { host.innerHTML = homeCal(last); toNow(); } });
     }
     checkStatus(3).then(function (s) {
       if (!s.connected) { host.innerHTML = homeCal(null, null, false); return; }
@@ -267,6 +276,12 @@
           '<label class="sr" for="cal-end">Ends</label><input id="cal-end" type="datetime-local" required />' +
           '<button class="btn pri" type="submit">Add event</button></form>' +
         '<p class="note">Tip: click an empty hour in the grid to fill in the time.</p></details>' +
+        '<details class="card mt cal-srcw" id="cal-srcw"><summary>Your calendars</summary><div id="cal-src"><p class="note">Loading…</p></div>' +
+          '<form class="cal-add" id="cal-src-add" autocomplete="off">' +
+          '<label class="sr" for="cal-src-id">Calendar email</label><input id="cal-src-id" type="email" maxlength="200" placeholder="hello@salonehire.com" required />' +
+          '<label class="sr" for="cal-src-label">Name</label><input id="cal-src-label" maxlength="24" placeholder="SaloneHire" required />' +
+          '<button class="btn pri" type="submit">Add calendar</button></form>' +
+          '<p class="note">First share that calendar with the connected account: in Google Calendar, Settings, the calendar, Share with specific people, add the connected address with See all event details.</p></details>' +
         '<p class="note" id="cal-msg" role="status" aria-live="polite"></p>';
     },
     mount: function (root) {
@@ -286,10 +301,40 @@
       function load() {
         if (!status || !status.connected) { paint(); return; }
         var r = range();
-        api('/ops/os/calendar?from=' + r.from + '&days=' + r.days).then(function (d) { events = { list: d.events || [] }; paint(); })
+        api('/ops/os/calendar?from=' + r.from + '&days=' + r.days).then(function (d) {
+          events = { list: d.events || [] }; paint();
+          var bad = (d.errors || []).map(function (x) { return x.label + ': ' + x.message; }).join(' · ');
+          if (bad) msg.textContent = bad;
+        })
           .catch(function (err) { events = { error: err.message }; paint(); });
       }
       mountPanel(root, load);
+      // The calendars the OS reads: the connected account's own, plus any shared with it.
+      var srcHost = root.querySelector('#cal-src');
+      function srcHtml(list) {
+        return '<ul class="cal-srcs">' + (list || []).map(function (x, i) {
+          return '<li><b>' + esc(x.label) + '</b><span class="dim">' + esc(x.id === 'primary' ? 'the connected account' : (x.id || 'calendar feed')) + '</span>' +
+            (x.id === 'primary' ? '' : '<button type="button" class="btn" data-cal-src-rm="' + i + '">Remove</button>') + '</li>';
+        }).join('') + '</ul>';
+      }
+      function loadSources() {
+        api('/ops/os/calendar/sources').then(function (d) { if (srcHost) srcHost.innerHTML = srcHtml(d.sources); })
+          .catch(function (err) { if (srcHost) srcHost.innerHTML = '<p class="note">' + esc(err.message) + '</p>'; });
+      }
+      loadSources();
+      root.querySelector('#cal-src-add').addEventListener('submit', function (e) {
+        e.preventDefault();
+        api('/ops/os/calendar/sources', 'POST', { op: 'add', id: root.querySelector('#cal-src-id').value, label: root.querySelector('#cal-src-label').value })
+          .then(function (d) { if (srcHost) srcHost.innerHTML = srcHtml(d.sources); e.target.reset(); msg.textContent = 'Calendar added. Its events show once it is shared with the connected account.'; events = null; load(); })
+          .catch(function (err) { msg.textContent = err.message; });
+      });
+      root.addEventListener('click', function (e) {
+        var rm = e.target.closest ? e.target.closest('[data-cal-src-rm]') : null;
+        if (!rm) return;
+        api('/ops/os/calendar/sources', 'POST', { op: 'remove', index: Number(rm.getAttribute('data-cal-src-rm')) })
+          .then(function (d) { if (srcHost) srcHost.innerHTML = srcHtml(d.sources); msg.textContent = 'Calendar removed.'; events = null; load(); })
+          .catch(function (err) { msg.textContent = err.message; });
+      });
       root.addEventListener('click', function (e) {
         var b = e.target.closest ? e.target.closest('[data-cal]') : null;
         if (b) {
