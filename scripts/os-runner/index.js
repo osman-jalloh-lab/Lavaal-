@@ -199,6 +199,34 @@ function prepareClaudeHome(env, home) {
   return path.join(dest, '.credentials.json');
 }
 
+// The builder runs with a COPY of Osman's login. Claude Code and Codex rotate their sign-in when the access token
+// expires: the copy gets the new one and the original is retired by the provider. The copy is deleted after the run,
+// so the next build found a dead login ("OAuth session expired and could not be refreshed", 30 Nov 2026). After each
+// run the refreshed copy goes back to where it came from, but only when it really changed, is still a valid login
+// file, and the original was not changed meanwhile (Osman signing in again wins). Written to a temp file, then renamed.
+function holdLogin(src, dest) {
+  let before = null;
+  try { before = fs.readFileSync(src); } catch { before = null; }
+  return { src, dest, before };
+}
+function returnLogin(rec) {
+  if (!rec || !rec.src || !rec.dest || !rec.before) return false;
+  let after = null, now = null;
+  try { after = fs.readFileSync(rec.dest); } catch { return false; }
+  try { now = fs.readFileSync(rec.src); } catch { return false; }
+  if (after.equals(rec.before) || !now.equals(rec.before) || after.length === 0) return false;
+  try { const j = JSON.parse(after.toString('utf8')); if (!j || typeof j !== 'object') return false; } catch { return false; }
+  const tmp = rec.src + '.os-runner-' + process.pid + '.tmp';
+  try {
+    fs.writeFileSync(tmp, after, { mode: 0o600 });
+    fs.renameSync(tmp, rec.src);
+    return true;
+  } catch {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* gone */ }
+    return false;
+  }
+}
+
 // The command each builder runs inside the worktree. Claude Code gets file tools only (no shell, no web), each checked against the worktree, in
 // print mode, with the model Osman picked; Codex gets its workspace-write sandbox. Both print one JSON event per line
 // (Claude: stream-json, which needs --verbose; Codex: --json) so the Build page can show live progress.
@@ -300,6 +328,7 @@ function realAdapter({ env = process.env } = {}) {
   const gh = (args, o) => run('gh', args, Object.assign({ binEnv: env }, o, { env: publisher }));
   let work = '';
   let dir = '';
+  let login = null;
   return {
     // report(kind, text) is optional: it adds one line to the job's live progress on the Build page.
     // ask(card) is optional: it parks the job for Osman's answer to one card and resolves to allow or deny.
@@ -323,24 +352,32 @@ function realAdapter({ env = process.env } = {}) {
       const home = path.join(dir, 'codex-home');
       fs.mkdirSync(home, { mode: 0o700 });
       say('stage', 'Starting the builder');
-      if (job.executor === 'claude') prepareClaudeHome(env, home); else prepareCodexHome(env, home);
+      login = job.executor === 'claude' ? holdLogin(claudeAuthSource(env), prepareClaudeHome(env, home)) : holdLogin(codexAuthSource(env), prepareCodexHome(env, home));
       if (typeof onCodexStart === 'function') await onCodexStart();
       const [bin, args, input] = builderCommand(job);
       const builderEnv = Object.assign({}, runtime, platform.isolatedHome(home), { CODEX_HOME: path.join(home, '.codex') });
       // Claude's final "result" event carries what the run would cost at API prices (total_cost_usd). Kept for the
       // budget page as information: on a plan login it is not money spent.
       let apiEquivalentUsd = null;
+      let signInDead = false;
       const onLine = (line) => {
+        if (/OAuth session expired|Failed to authenticate|Please run \/login/i.test(line)) signInDead = true;
         if (job.executor === 'claude' && /"type"\s*:\s*"result"/.test(line)) {
           try { const ev = JSON.parse(line); if (Number.isFinite(ev.total_cost_usd)) apiEquivalentUsd = ev.total_cost_usd; } catch { /* not JSON */ }
         }
         progress.progressFromLine(job.executor === 'claude' ? 'claude' : 'codex', line, work).forEach((i) => say(i.kind, i.text));
       };
-      if (job.executor === 'claude') {
-        const cb = platform.binFor(bin, env);
-        await runClaudeSession({ bin: cb.cmd, args: [...cb.pre, ...args], prompt: input, cwd: work, timeout, env: builderEnv, onLine, decide: makeDecider({ cwd: work, say, ask }) });
-      } else {
-        await run(bin, args, { cwd: work, timeout, env: builderEnv, binEnv: env, onLine });
+      try {
+        if (job.executor === 'claude') {
+          const cb = platform.binFor(bin, env);
+          await runClaudeSession({ bin: cb.cmd, args: [...cb.pre, ...args], prompt: input, cwd: work, timeout, env: builderEnv, onLine, decide: makeDecider({ cwd: work, say, ask }) });
+        } else {
+          await run(bin, args, { cwd: work, timeout, env: builderEnv, binEnv: env, onLine });
+        }
+      } catch (e) {
+        // A dead sign-in reads as what to do about it, not "execution failed".
+        if (signInDead) { const err = new Error(job.executor === 'claude' ? 'claude_not_logged_in' : 'codex_not_logged_in'); err.cause = e; throw err; }
+        throw e;
       }
       if (job.previewOf) {
         // Preview only: keep the preview, its picture, and nothing else. No tests, commit, push or PR.
@@ -436,7 +473,11 @@ function realAdapter({ env = process.env } = {}) {
       await git(['push', 'origin', `HEAD:refs/heads/${job.branch}`], { cwd: work });
       return true;
     },
-    cleanup() { if (dir) fs.rmSync(dir, { recursive: true, force: true }); },
+    cleanup() {
+      try { returnLogin(login); } catch { /* the original login stays as it was */ }
+      login = null;
+      if (dir) fs.rmSync(dir, { recursive: true, force: true });
+    },
   };
 }
 
@@ -690,8 +731,8 @@ async function tick({ env = process.env, fetchImpl = globalThis.fetch, adapter, 
     }
   } catch (e) {
     job.state = 'failed';
-    job.result = { sha: '', prUrl: '', verified: false, error: e && e.message === 'codex_not_logged_in' ? 'Codex is not logged in on the box (run codex login)'
-      : e && e.message === 'claude_not_logged_in' ? 'Claude Code is not logged in on the box (run claude, then /login)'
+    job.result = { sha: '', prUrl: '', verified: false, error: e && e.message === 'codex_not_logged_in' ? 'Codex\'s sign-in on your PC expired or is missing: open PowerShell, run codex login, then press Retry'
+      : e && e.message === 'claude_not_logged_in' ? 'Claude Code\'s sign-in on your PC expired or is missing: open PowerShell, run claude, type /login, then press Retry'
       : e && e.message === 'push_failed' ? 'Could not push to GitHub from the box (check gh auth status there; the reason is under What happened)'
       : e && e.message === 'pr_failed' ? 'Pushed the branch, but could not open the draft PR (the reason is under What happened)'
       : e && e.message === 'branch_gone' ? 'That build\'s branch is no longer on GitHub, so there is nothing to preview'
@@ -723,4 +764,4 @@ if (require.main === module) {
     .catch(() => { process.stdout.write(JSON.stringify({ state: 'failed' }) + '\n'); process.exitCode = 1; });
 }
 
-module.exports = { designBrief, designRules, snapshot, PREVIEW_DIR, liftPreviews, livePreview, billingFor, whyFrom, failedTestFiles, insideWorktree, safeGlob, activityLine, builderCommand, claudeAuthSource, codexAuthSource, makeDecider, MAX_CARDS, permissionFor, prepareClaudeHome, prepareCodexHome, promptFor, realAdapter, tick, verifyRunEvidence };
+module.exports = { holdLogin, returnLogin, designBrief, designRules, snapshot, PREVIEW_DIR, liftPreviews, livePreview, billingFor, whyFrom, failedTestFiles, insideWorktree, safeGlob, activityLine, builderCommand, claudeAuthSource, codexAuthSource, makeDecider, MAX_CARDS, permissionFor, prepareClaudeHome, prepareCodexHome, promptFor, realAdapter, tick, verifyRunEvidence };
