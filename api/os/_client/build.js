@@ -170,7 +170,7 @@
       else if (check[a.id] && check[a.id].ok) { st = 'ok'; why = 'working · ' + check[a.id].model; }
       else if (check[a.id]) { st = 'bad'; why = check[a.id].why; }
       else { st = 'unk'; why = 'could not check; press Check now'; }
-      return '<li class="bx-agent" data-agent="' + esc(a.id) + '"><i class="dot ' + st + '" aria-hidden="true"></i><div><b>' + esc(a.label) + ' <span>· ' + esc(a.role) + '</span></b>' +
+      return '<li class="bx-agent" data-agent="' + esc(a.id) + '"><i class="dot ' + st + '" aria-hidden="true"></i><div><b>' + (OS.logo ? OS.logo(a.id) : '') + esc(a.label) + ' <span>· ' + esc(a.role) + '</span></b>' +
         '<small class="' + (st === 'bad' ? 'pm-why' : 'dim') + '">' + esc(why) + '</small></div></li>';
     }).join('');
     return '<div class="bx-k">Team <button class="linkbtn" type="button" data-check="1">Check now</button></div><ul class="bx-team">' + rows + '</ul>';
@@ -221,7 +221,10 @@
       return '<li><code>' + esc(p) + '</code>' + (o ? ' <a href="' + esc(fileUrl(j, o.n)) + '" target="_blank" rel="noopener">Open</a>' : '') + '</li>';
     }).join('');
     var more = (r.made || []).length > 20 ? '<li class="dim">and ' + ((r.made || []).length - 20) + ' more in the PR</li>' : '';
-    return '<details class="mk" open><summary>What it made (' + (r.made || []).length + ')</summary>' +
+    var pv = (r.outputs || []).filter(function (o) { return /^os-previews\//.test(o.path) && o.type === 'text/html'; })[0] || (r.outputs || []).filter(function (o) { return /^os-previews\//.test(o.path); })[0];
+    var top = (pv ? '<a class="btn pri" href="' + esc(fileUrl(j, pv.n)) + '" target="_blank" rel="noopener">See it</a>' : '') +
+      (r.previewUrl ? '<a class="btn" href="' + esc(r.previewUrl) + '" target="_blank" rel="noopener">Live preview</a>' : '');
+    return (top ? '<div class="mk-top">' + top + '</div>' : '') + '<details class="mk"' + (top ? '' : ' open') + '><summary>What it made (' + (r.made || []).length + ')</summary>' +
       (imgs ? '<div class="mk-thumbs">' + imgs + '</div>' : '') +
       (rows ? '<ul class="mk-list">' + rows + more + '</ul>' : '') +
       (r.localFolder ? '<p class="note">Copy on your PC: <code>' + esc(r.localFolder) + '</code></p>' : '') + '</details>';
@@ -320,13 +323,17 @@
     return head + '<div class="gl-grid">' + done.slice(0, 12).map(function (j) {
       var r = j.result || {};
       var outs = r.outputs || [];
-      var img = outs.filter(function (o) { return /^image\//.test(o.type); })[0];
-      var page = outs.filter(function (o) { return o.type === 'text/html'; })[0];
+      // The builder's standalone preview (os-previews/) comes first: that is the thing to look at.
+      var isPrev = function (o) { return /^os-previews\//.test(o.path); };
+      var img = outs.filter(function (o) { return /^image\//.test(o.type) && isPrev(o); })[0] || outs.filter(function (o) { return /^image\//.test(o.type); })[0];
+      var page = outs.filter(function (o) { return o.type === 'text/html' && isPrev(o); })[0] || outs.filter(function (o) { return o.type === 'text/html'; })[0];
       var who = j.executor === 'claude' ? 'Claude ' + (j.model === 'opus' ? 'Opus' : 'Sonnet') : 'Codex';
       var cover = img ? '<img src="' + esc(fileUrl(j, img.n)) + '" alt="" loading="lazy">' : '<span class="gl-type">' + esc(page ? 'Page' : (r.made && r.made.length ? r.made.length + (r.made.length === 1 ? ' file' : ' files') : 'Change')) + '</span>';
-      var opens = outs.slice(0, 3).map(function (o) { return '<a href="' + esc(fileUrl(j, o.n)) + '" target="_blank" rel="noopener">Open ' + esc(o.path.split('/').pop()) + '</a>'; }).join('');
+      var see = page ? '<a class="btn pri gl-see" href="' + esc(fileUrl(j, page.n)) + '" target="_blank" rel="noopener">See it</a>' : img ? '<a class="btn pri gl-see" href="' + esc(fileUrl(j, img.n)) + '" target="_blank" rel="noopener">See it</a>' : '';
+      var live = r.previewUrl ? '<a href="' + esc(r.previewUrl) + '" target="_blank" rel="noopener">Live preview</a>' : '';
+      var opens = see + live + outs.filter(function (o) { return o !== page && o !== img && !isPrev(o); }).slice(0, 2).map(function (o) { return '<a href="' + esc(fileUrl(j, o.n)) + '" target="_blank" rel="noopener">Open ' + esc(o.path.split('/').pop()) + '</a>'; }).join('');
       return '<article class="gl-card" data-agent="' + esc(j.executor === 'claude' ? (j.model === 'opus' ? 'claude-opus' : 'claude-sonnet') : 'codex') + '">' +
-        '<a class="gl-cover" href="' + esc(page ? fileUrl(j, page.n) : img ? fileUrl(j, img.n) : r.prUrl || '#') + '" target="_blank" rel="noopener">' + cover + '</a>' +
+        '<a class="gl-cover" href="' + esc(page ? fileUrl(j, page.n) : img ? fileUrl(j, img.n) : r.previewUrl || r.prUrl || '#') + '" target="_blank" rel="noopener">' + cover + '</a>' +
         '<div class="gl-body"><b>' + esc(String(j.objective || '').slice(0, 80)) + '</b><span class="dim">' + esc(who) + (j.updatedAt ? ' · ' + esc(ago(j.updatedAt)) : '') + '</span>' +
         '<div class="gl-links">' + opens + (r.prUrl ? '<a href="' + esc(r.prUrl) + '" target="_blank" rel="noopener">Draft PR</a>' : '') + '</div></div></article>';
     }).join('') + '</div>';

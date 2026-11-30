@@ -189,7 +189,7 @@
     if (!status.length) return '';
     return status.map(function (s) {
       var ok = s.state === 'ready';
-      return '<a class="aichip' + (ok ? ' ok' : '') + '" href="#harness" title="' + esc(s.label + ': ' + (s.detail || s.state)) + '"><i aria-hidden="true"></i>' + esc(s.label.split(' ')[0]) +
+      return '<a class="aichip' + (ok ? ' ok' : '') + '" href="#harness" title="' + esc(s.label + ': ' + (s.detail || s.state)) + '"><i aria-hidden="true"></i>' + (OS.logo ? OS.logo(s.id) : '') + esc(s.label.split(' ')[0]) +
         '<span class="sr">' + (ok ? ' connected' : ' not connected') + '</span></a>';
     }).join('');
   };
