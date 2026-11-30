@@ -4,6 +4,7 @@ What landed on `main` in `osman-jalloh-lab/Lavaal-`, newest first. One line per 
 
 New lines are added by the `os-activity-log` GitHub Action, which opens a draft PR for each merge (it never writes to `main`). Earlier lines below were copied from `git log origin/main --merges` on 26 Nov 2026.
 
+- 29 Nov 2026, 9:44 PM CT · b394a6c · #212 · OS builds: show what Osman asked, give visual builds the design file and skills, give Grok time to think
 - 29 Nov 2026, 9:29 PM CT · e8a6aab · #210 · OS builds: Make a preview for builds from before builds left previews
 - 29 Nov 2026, 9:11 PM CT · bb9ec04 · #208 · OS: AI council in the sidebar, pages open at the top, plain-text chat replies, full dated notes, 3D team without overlaps
 - 29 Nov 2026, 8:50 PM CT · 60254c0 · #206 · Jarvis remembers: saved memories and AI council plans at the start of every call, plus a recall tool
