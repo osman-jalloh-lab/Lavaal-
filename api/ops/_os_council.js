@@ -107,7 +107,7 @@ async function speak(env, fetchImpl, call, harness, prompt, now, opts, ms) {
   const pm = require('./_os_pm');
   const model = await pm.liveModel(harness, env, fetchImpl);
   let out;
-  try { out = await ((opts && opts.runHarness) || runHarness)(harness, model, prompt, env, pm.timeBoxed(fetchImpl, ms || CALL_MS)); } catch { out = { error: 'provider_unavailable' }; }
+  try { out = await ((opts && opts.runHarness) || runHarness)(harness, model, prompt, env, pm.timeBoxed(fetchImpl, ms || CALL_MS)); } catch (e) { out = { error: pm.thrown(e) }; }
   const real = costs.costFromUsage(harness, model, out && out.usage);
   if (real !== null) {
     try { await call(['INCRBYFLOAT', builder.monthKey(env, now), String(real)]); } catch { /* the answer still counts */ }
