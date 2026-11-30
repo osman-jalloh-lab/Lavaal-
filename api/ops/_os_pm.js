@@ -124,8 +124,12 @@ function planGoals(goals, opts) {
   });
 }
 
-// Vercel stops /ops at 30 seconds, so a PM step gets 22 seconds from its provider and asks for a short answer.
-const STEP_TIMEOUT_MS = 22000;
+// Vercel stops /ops at 30 seconds, so a PM step gets 25 seconds from its provider and asks for a short answer.
+// (Grok 4.7 thinks before it answers: 22 s was often too short for a research step.)
+const STEP_TIMEOUT_MS = 25000;
+const CHECK_TIMEOUT_MS = 20000;
+// Why a call threw: our own time limit (AbortError) or no connection at all. They read differently to Osman.
+function thrown(e) { return e && (e.name === 'AbortError' || /abort/i.test(String(e.message || ''))) ? 'provider_timeout' : 'provider_unavailable'; }
 const STALE_RUNNING_MS = 90000;
 function timeBoxed(fetchImpl, ms) {
   return (url, init) => {
@@ -164,7 +168,8 @@ function explainError(code) {
   if (/^provider_http_429/.test(c)) return 'rate limit or no credit left on that account';
   if (/^provider_http_5/.test(c)) return 'the provider is having problems; try again';
   if (/^provider_http_4/.test(c)) return `the provider refused the request (${c.replace('provider_http_', 'HTTP ')})`;
-  if (/timeout|abort/i.test(c) || c === 'provider_unavailable') return 'no answer in time or could not connect; try again';
+  if (/timeout|abort/i.test(c)) return 'it took too long to answer this time (it thinks before it answers); try again';
+  if (c === 'provider_unavailable') return 'could not connect to it; try again';
   if (c === 'provider_empty') return 'the provider answered with no text';
   return c;
 }
@@ -180,7 +185,7 @@ async function checkAgents(env, fetchImpl, opts) {
     const model = await liveModel(h, env, fetchImpl);
     if (!keyFor(h, env)) { out[id] = { ok: false, model, why: explainError('key_missing') }; return; }
     let r;
-    try { r = await run(h, model, { system: 'Reply with the single word OK.', user: 'OK?' }, env, timeBoxed(fetchImpl, 12000)); } catch { r = { error: 'provider_unavailable' }; }
+    try { r = await run(h, model, { system: 'Reply with the single word OK.', user: 'OK?' }, env, timeBoxed(fetchImpl, CHECK_TIMEOUT_MS)); } catch (e) { r = { error: thrown(e) }; }
     out[id] = r && r.text ? { ok: true, model } : { ok: false, model, why: explainError(r && r.error) };
   }));
   return out;
@@ -351,7 +356,7 @@ async function advancePlan(env, fetchImpl, id, opts) {
       await call(['INCRBYFLOAT', builder.monthKey(env, o.now), String(est)]);
       let out;
       const model = await liveModel(harness, env, fetchImpl);
-      try { out = await (o.runHarness || runHarness)(harness, model, stepPrompt(plan, next), env, timeBoxed(fetchImpl, STEP_TIMEOUT_MS)); } catch { out = { error: 'provider_unavailable' }; }
+      try { out = await (o.runHarness || runHarness)(harness, model, stepPrompt(plan, next), env, timeBoxed(fetchImpl, STEP_TIMEOUT_MS)); } catch (e) { out = { error: thrown(e) }; }
       // Real spend: the estimate reserved above is swapped for the price of the tokens the provider reports. A call the
       // provider refused (4xx, no key) is not billed, so its estimate is given back. No token count: the estimate stays,
       // labelled as one.
@@ -470,4 +475,4 @@ async function handlePm(req, res, opts) {
   }
 }
 
-module.exports = { firstAgent, liveModel, memoryFor, AGENTS, MAX_GOALS, advancePlan, checkAgents, explainError, retryPlan, timeBoxed, approvePlans, buildAgent, buildObjective, handlePm, planGoal, planGoals, routeOf, stepPrompt };
+module.exports = { CHECK_TIMEOUT_MS, STEP_TIMEOUT_MS, thrown, firstAgent, liveModel, memoryFor, AGENTS, MAX_GOALS, advancePlan, checkAgents, explainError, retryPlan, timeBoxed, approvePlans, buildAgent, buildObjective, handlePm, planGoal, planGoals, routeOf, stepPrompt };

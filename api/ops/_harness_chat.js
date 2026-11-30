@@ -357,7 +357,8 @@ function modelFor(harness, requested, env) {
 async function httpJson(fetchImpl, url, init) {
   // A single upper bound includes fetching headers and reading the response body.
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45000);
+  // Under Vercel's 30 s limit for /ops, so a slow provider ends as a clear "took too long", not a dropped request.
+  const timeout = setTimeout(() => controller.abort(), 27000);
   try {
     const response = await fetchImpl(url, { ...init, signal: controller.signal });
     const bodyText = await response.text();

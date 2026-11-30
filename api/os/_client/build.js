@@ -291,11 +291,20 @@
       '<footer class="note">' + esc(OS.businessLabel ? OS.businessLabel(p.business) || p.business : p.business) +
       (talk ? ' · an answer, no code and no PR' : ' · ' + esc(p.repo) + ' · <code>' + esc(p.branch) + '</code>') + '</footer></article>';
   }
+  // What Osman asked, in his words: no "PM plan c07, step s3:" prefix, no builder instructions, no preview tag.
+  function taskTitle(j) {
+    return String((j && j.objective) || '')
+      .replace(/^Preview only, no code changes:\s*/i, '')
+      .replace(/^PM plan [\w-]+, step [\w-]+:\s*/i, '')
+      .replace(/\.?\s*Implement it following the design notes attached to this job\.[\s\S]*$/i, '')
+      .trim() || 'A build';
+  }
+  OS.taskTitle = taskTitle;
   function jobHtml(j) {
     var who = j.executor === 'claude' ? 'Claude ' + (j.model === 'opus' ? 'Opus' : 'Sonnet') : 'Codex';
     var pr = j.result && j.result.prUrl ? '<a class="bx-pr" href="' + esc(j.result.prUrl) + '" target="_blank" rel="noopener">Open draft PR</a>' : '';
     var err = j.result && j.result.error ? '<div class="pm-why">' + esc(j.result.error) + '</div>' : '';
-    return '<article class="card px"><header class="px-h"><span class="px-badge">' + esc(STATE[j.state] || j.state) + '</span><h3>' + esc(String(j.objective || '').slice(0, 140)) + '</h3></header>' +
+    return '<article class="card px"><header class="px-h"><span class="px-badge">' + esc(STATE[j.state] || j.state) + '</span><h3>' + esc(taskTitle(j).slice(0, 140)) + '</h3></header>' +
       '<p class="note">' + esc(who) + ' · ' + esc(j.repo) + ' · <code>' + esc(j.branch) + '</code></p>' + pr + err + cardHtml(j) + madeHtml(j) + progressHtml(j) + '</article>';
   }
   // Stopped and failed work is hidden by default: Osman sees what is running and what is done. One link shows the rest.
@@ -338,7 +347,7 @@
       return '<article class="gl-card" data-agent="' + esc(j.executor === 'claude' ? (j.model === 'opus' ? 'claude-opus' : 'claude-sonnet') : 'codex') + '">' +
         (page || img || r.previewUrl ? '<a class="gl-cover" href="' + esc(page ? fileUrl(j, page.n) : img ? fileUrl(j, img.n) : r.previewUrl) + '" target="_blank" rel="noopener">' + cover + '</a>'
           : '<div class="gl-cover">' + cover + '</div>') +
-        '<div class="gl-body"><b>' + esc(String(j.objective || '').slice(0, 80)) + '</b><span class="dim">' + esc(who) + (j.updatedAt ? ' · ' + esc(ago(j.updatedAt)) : '') + '</span>' +
+        '<div class="gl-body"><b>' + esc(taskTitle(j).slice(0, 90)) + '</b><span class="dim">' + esc(who) + (j.updatedAt ? ' · ' + esc(ago(j.updatedAt)) : '') + '</span>' +
         '<div class="gl-links">' + opens + (r.prUrl ? '<a href="' + esc(r.prUrl) + '" target="_blank" rel="noopener">Draft PR</a>' : '') + '</div></div></article>';
     }).join('') + '</div>';
   }
