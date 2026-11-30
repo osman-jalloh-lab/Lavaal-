@@ -120,7 +120,7 @@ check('model prompt carries verified facts and Mark\'s routing and length rules'
 });
 
 check('time-promise stripping keeps the rest of the public FAQ', () => {
-  assert.equal(gen.noTimePromise('Reach out via WhatsApp or use the quote form below — our team responds within 24 hours.'), 'Reach out via WhatsApp or use the quote form below.');
+  assert.equal(gen.noTimePromise('Email support@lavaall.com or use the quote form below — our team responds within 24 hours.'), 'Email support@lavaall.com or use the quote form below.');
   assert.equal(gen.noTimePromise('We will follow up with pricing within 24 hours.'), 'We will follow up with pricing.');
 });
 

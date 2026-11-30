@@ -39,6 +39,15 @@ function run() {
 
   const index = read('index.html');
   const web = read('api/web/_site/index.html');
+  const faqHtml = [...index.matchAll(/<p data-i18n="faq\.a6">([^<]*)<\/p>/g)].map(match => match[1]);
+  const faqTranslations = [...index.matchAll(/'faq\.a6':'([^']*)'/g)].map(match => match[1]);
+  check('FAQ direct contact has one HTML answer and three translations', faqHtml.length === 1 && faqTranslations.length === 3);
+  for (const [i, answer] of [...faqHtml, ...faqTranslations].entries()) {
+    check(`FAQ direct contact answer ${i + 1} uses email without WhatsApp or a phone number`,
+      answer.includes('support@lavaall.com') && !/whatsapp/i.test(answer) && !/\d{5,}/.test(answer));
+  }
+  check('FAQ English HTML and dictionary answers match', faqHtml.length === 1 && faqTranslations.length === 3 && faqHtml[0] === faqTranslations[0]);
+  check('Bo telephone link remains present exactly once', (index.match(/href="tel:\+23276658960"/g) || []).length === 1);
   check('public forms load Turnstile and include widgets',
     index.includes('challenges.cloudflare.com/turnstile/v0/api.js')
     && ['iq-turnstile', 'sched-reg-turnstile', 'sched-book-turnstile'].every(id => index.includes('id="' + id + '"'))
