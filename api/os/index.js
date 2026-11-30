@@ -23,7 +23,9 @@ function readAsset(name) {
     case 'app.js':
       return [
         fs.readFileSync(path.join(__dirname, '_client/core.js'), 'utf8'),
+        fs.readFileSync(path.join(__dirname, '_client/logos.js'), 'utf8'),
         fs.readFileSync(path.join(__dirname, '_client/home.js'), 'utf8'),
+        fs.readFileSync(path.join(__dirname, '_client/agents3d.js'), 'utf8'),
         fs.readFileSync(path.join(__dirname, '_client/desks.js'), 'utf8'),
         fs.readFileSync(path.join(__dirname, '_client/talk.js'), 'utf8'),
         fs.readFileSync(path.join(__dirname, '_client/decisions.js'), 'utf8'),

@@ -33,6 +33,7 @@ const SEATS = Object.freeze([
     brief: 'You are the Skeptic. Argue against it: what most likely kills it, legal or money traps in Sierra Leone, and the cheapest test that would prove or kill the idea before real money is spent.' },
 ]);
 const CHAIR_HARNESSES = Object.freeze(['claude', 'hermes', 'deepseek']);
+const CHAIR_RETRY_MS = 6000; // a failure faster than this leaves room for a second chair
 const LABEL = Object.freeze({ grok: 'Grok', deepseek: 'DeepSeek', hermes: 'Hermes', codex: 'Codex chat', claude: 'Claude' });
 const PLAIN = 'Write plain sentences in simple language: no Markdown, no asterisks, no # headings, no bullet dashes. Short paragraphs or numbered plain lines are fine.';
 
@@ -101,19 +102,20 @@ function chairPrompt(session) {
 }
 
 // One model call inside the /ops time box, charged at its real cost.
-async function speak(env, fetchImpl, call, harness, prompt, now, opts) {
+async function speak(env, fetchImpl, call, harness, prompt, now, opts, ms) {
   const { runHarness } = require('./_harness_chat');
   const pm = require('./_os_pm');
   const model = await pm.liveModel(harness, env, fetchImpl);
   let out;
-  try { out = await ((opts && opts.runHarness) || runHarness)(harness, model, prompt, env, pm.timeBoxed(fetchImpl, CALL_MS)); } catch { out = { error: 'provider_unavailable' }; }
+  try { out = await ((opts && opts.runHarness) || runHarness)(harness, model, prompt, env, pm.timeBoxed(fetchImpl, ms || CALL_MS)); } catch { out = { error: 'provider_unavailable' }; }
   const real = costs.costFromUsage(harness, model, out && out.usage);
   if (real !== null) {
     try { await call(['INCRBYFLOAT', builder.monthKey(env, now), String(real)]); } catch { /* the answer still counts */ }
     await costs.record(call, env, 'chat_real', real, now);
   }
   if (out && out.text) return { text: String(out.text).slice(0, 4000), model, costUsd: real };
-  return { error: `${LABEL[harness] || harness} (${model}): ${pm.explainError(out && out.error)}`, model, costUsd: real };
+  const why = out && /^provider_http_4/.test(String(out.error || '')) && out.detail && !/^The provider rejected/.test(out.detail) ? ` (${out.detail})` : '';
+  return { error: `${LABEL[harness] || harness} (${model}): ${pm.explainError(out && out.error)}${why}`, model, costUsd: real };
 }
 
 async function load(call, env, id) {
@@ -191,7 +193,18 @@ async function handleCouncil(req, res, opts) {
       if (!s.seats.some((x) => x.r1)) { json(res, 409, { error: 'no_debate_yet' }); return true; }
       if (!s.chair.harness) { s.chair.error = 'No model has a key to chair.'; }
       else {
-        const out = await speak(env, fetchImpl, call, s.chair.harness, chairPrompt(s), now, opts);
+        const started = Date.now();
+        let out = await speak(env, fetchImpl, call, s.chair.harness, chairPrompt(s), now, opts);
+        // A quick refusal (a bad model setting, a 400) should not sink the plan: the next chair with a key takes over,
+        // but only while there is time left inside the 30 s request.
+        const next = CHAIR_HARNESSES.slice(CHAIR_HARNESSES.indexOf(s.chair.harness) + 1).find((h) => Boolean(require('./_harness_chat').keyFor(h, env)));
+        if (!out.text && next && Date.now() - started < CHAIR_RETRY_MS) {
+          const first = out;
+          out = await speak(env, fetchImpl, call, next, chairPrompt(s), now, opts, CALL_MS - CHAIR_RETRY_MS);
+          if (out.text) s.chair.harness = next;
+          else out.error = `${first.error}; ${out.error}`;
+          out.costUsd = (first.costUsd || 0) + (out.costUsd || 0) || out.costUsd;
+        }
         s.chair.model = out.model;
         if (out.text) { s.chair.plan = out.text; s.chair.error = ''; s.state = 'done'; } else s.chair.error = out.error;
         s.chair.costUsd = out.costUsd;
