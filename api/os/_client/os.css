@@ -813,3 +813,6 @@
 .os-root .gl-links{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px}.os-root .gl-links a{color:var(--accent-ink,var(--accent))}
 .os-root .bx-old{text-align:center;margin-top:6px}
 .os-root .px-answer{font-family:inherit}
+/* See it: the build's preview, front and centre */
+.os-root .mk-top{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.os-root .gl-links .gl-see{height:26px;padding:0 12px;color:#04131C}
