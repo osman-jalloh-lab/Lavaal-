@@ -170,7 +170,7 @@
       else if (check[a.id] && check[a.id].ok) { st = 'ok'; why = 'working · ' + check[a.id].model; }
       else if (check[a.id]) { st = 'bad'; why = check[a.id].why; }
       else { st = 'unk'; why = 'could not check; press Check now'; }
-      return '<li class="bx-agent" data-agent="' + esc(a.id) + '"><i class="dot ' + st + '" aria-hidden="true"></i><div><b>' + esc(a.label) + ' <span>· ' + esc(a.role) + '</span></b>' +
+      return '<li class="bx-agent" data-agent="' + esc(a.id) + '"><i class="dot ' + st + '" aria-hidden="true"></i><div><b>' + (OS.logo ? OS.logo(a.id) : '') + esc(a.label) + ' <span>· ' + esc(a.role) + '</span></b>' +
         '<small class="' + (st === 'bad' ? 'pm-why' : 'dim') + '">' + esc(why) + '</small></div></li>';
     }).join('');
     return '<div class="bx-k">Team <button class="linkbtn" type="button" data-check="1">Check now</button></div><ul class="bx-team">' + rows + '</ul>';
