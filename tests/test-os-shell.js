@@ -159,6 +159,8 @@ async function call(area, extra) {
   check('talk.js stays same-origin to /ops Talk paths', /credentials: 'same-origin'/.test(talkSrc) && !/https?:\/\//.test(talkSrc.replace(/\/\*[\s\S]*?\*\//, '')) && /'\/ops\/ceo-bridge\/'/.test(talkSrc) && /'\/ops\/desk-talk\/'/.test(talkSrc));
   check('harness.js stays same-origin to /ops/harness/', /credentials(?:\s*:\s*|\s*=\s*)'same-origin'/.test(harnessSrc) && /'\/ops\/harness\/'/.test(harnessSrc) && !/https?:\/\//.test(harnessSrc.replace(/\/\*[\s\S]*?\*\//, '')));
 
+  const a3d = fs.readFileSync(path.join(root, 'api/os/_client/agents3d.js'), 'utf8');
+  check('Agents 3D: plain DOM and SVG, no libraries or network calls, stills for reduced motion, stops when left', !/window\.fetch|<script|import\(|require\(/.test(a3d) && /prefers-reduced-motion/.test(a3d) && /document\.body\.contains\(stage\)/.test(a3d) && /document\.hidden/.test(a3d) && /_client\/agents3d\.js/.test(fs.readFileSync(path.join(root, 'api/os/index.js'), 'utf8')) && /OS\.agentsSceneHtml/.test(fs.readFileSync(path.join(root, 'api/os/_client/desks.js'), 'utf8')));
   const logoSrc = fs.readFileSync(path.join(root, 'api/os/_client/logos.js'), 'utf8');
   check('agent logos: plain path drawings only (no script, handlers or links), credited, MIT', !/<script|\son[a-z]+=|href=|xlink/i.test(logoSrc) && /LobeHub Icons/.test(logoSrc) && /MIT/.test(logoSrc) && !/window\.fetch/.test(logoSrc) && /_client\/logos\.js/.test(fs.readFileSync(path.join(root, 'api/os/index.js'), 'utf8')));
 
