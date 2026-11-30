@@ -159,6 +159,9 @@ async function call(area, extra) {
   check('talk.js stays same-origin to /ops Talk paths', /credentials: 'same-origin'/.test(talkSrc) && !/https?:\/\//.test(talkSrc.replace(/\/\*[\s\S]*?\*\//, '')) && /'\/ops\/ceo-bridge\/'/.test(talkSrc) && /'\/ops\/desk-talk\/'/.test(talkSrc));
   check('harness.js stays same-origin to /ops/harness/', /credentials(?:\s*:\s*|\s*=\s*)'same-origin'/.test(harnessSrc) && /'\/ops\/harness\/'/.test(harnessSrc) && !/https?:\/\//.test(harnessSrc.replace(/\/\*[\s\S]*?\*\//, '')));
 
+  const a3d = fs.readFileSync(path.join(root, 'api/os/_client/agents3d.js'), 'utf8');
+  check('Agents 3D: plain DOM and SVG, no libraries or network calls, stills for reduced motion, stops when left', !/window\.fetch|<script|import\(|require\(/.test(a3d) && /prefers-reduced-motion/.test(a3d) && /document\.body\.contains\(stage\)/.test(a3d) && /document\.hidden/.test(a3d) && /_client\/agents3d\.js/.test(fs.readFileSync(path.join(root, 'api/os/index.js'), 'utf8')) && /OS\.agentsSceneHtml/.test(fs.readFileSync(path.join(root, 'api/os/_client/desks.js'), 'utf8')));
+
   // 6. JSON embedding is inert.
   const hostile = embedJson({ t: '</script><script>alert(1)</script>' });
   check('embedded JSON cannot close its script tag', !hostile.includes('<'));

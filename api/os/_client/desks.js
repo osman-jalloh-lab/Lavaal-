@@ -77,10 +77,12 @@
     render: function (ctx) {
       var desks = ctx.data.desks || [];
       return '<div class="ph"><div><h1>Desks</h1><p>' + desks.length + ' desks. Open one to see its now line, rules, skills, routines and decisions.</p></div></div>' +
+        (OS.agentsSceneHtml ? OS.agentsSceneHtml(ctx.data) : '') +
         (desks.length ? '<div class="deskgrid">' + desks.map(function (d) { return card(d, ctx.data); }).join('') + '</div>'
           : '<div class="card">' + OS.empty('No desks are registered.', 'desks') + '</div>');
     },
     mount: function (root, ctx) {
+      if (OS.mountAgentsScene) OS.mountAgentsScene(root, ctx.data);
       if (!ctx.sub) return;
       var desk = (ctx.data.desks || []).filter(function (d) { return d.id === ctx.sub; })[0];
       if (desk) OS.openDrawer(drawer(desk, ctx.data));
