@@ -22,14 +22,13 @@
     return AGENTS.map(function (a) { return { id: a.id, label: a.label, role: a.role, desk: false }; }).concat(desks);
   }
 
-  // Two tilted rings round Jarvis: the AI agents close in, the desks further out, so nothing sits on the centre.
+  // One tilted orbit round Jarvis, agents and desks taking turns, evenly spaced: nothing sits on the centre and no
+  // two cards stack. Each node is an angle on the orbit; the orbit spins and the front (bottom) of it comes closer.
   function rings(list) {
-    var ai = list.filter(function (n) { return !n.desk; }).length, dk = list.length - ai, a = 0, d = 0;
-    return list.map(function (n) {
-      var inner = !n.desk, k = inner ? a++ : d++, count = inner ? ai : dk, r = inner ? 0.58 : 1;
-      var t = (k / Math.max(1, count)) * Math.PI * 2 + (inner ? 0 : Math.PI / Math.max(1, count));
-      return { x: Math.cos(t) * r, y: inner ? -0.04 : 0.06, z: Math.sin(t) * r };
-    });
+    var ai = list.filter(function (n) { return !n.desk; }), dk = list.filter(function (n) { return n.desk; });
+    var order = [];
+    for (var i = 0; i < Math.max(ai.length, dk.length); i++) { if (ai[i]) order.push(ai[i]); if (dk[i]) order.push(dk[i]); }
+    return list.map(function (n) { return { t: (order.indexOf(n) / Math.max(1, list.length)) * Math.PI * 2 }; });
   }
 
   OS.agentsSceneHtml = function (data) {
@@ -50,22 +49,21 @@
     var svg = stage.querySelector('.a3d-lines');
     var pts = rings(nodes(data));
     var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var ry = 0.4, rx = -0.42, vy = still ? 0 : 0.0035, drag = null, raf = 0;
+    var ry = 0.4, rx = -1.1, vy = still ? 0 : 0.0025, drag = null, raf = 0;
 
     function frame() {
       var w = stage.clientWidth, h = stage.clientHeight, cx = w / 2, cy = h / 2;
-      var Rx = w * 0.4, Ry = h * 0.62, f = 2.8;
-      var cyr = Math.cos(ry), syr = Math.sin(ry), cxr = Math.cos(rx), sxr = Math.sin(rx);
+      var tilt = 0.55 + 0.45 * Math.abs(Math.sin(rx));   // dragging up and down opens or flattens the orbit
+      var Rx = w / 2 - 90, Ry = (h / 2 - 44) * tilt;
       var lines = '';
       els.forEach(function (el, i) {
-        var p = pts[i];
-        var x = p.x * cyr + p.z * syr, z = -p.x * syr + p.z * cyr;
-        var y = p.y * cxr - z * sxr; z = p.y * sxr + z * cxr;
-        var s = f / (f + z), px = cx + x * Rx * s, py = cy + y * Ry * s;
-        el.style.transform = 'translate(' + (px - el.offsetWidth / 2).toFixed(1) + 'px,' + (py - el.offsetHeight / 2).toFixed(1) + 'px) scale(' + (0.62 + s * 0.42).toFixed(3) + ')';
-        el.style.zIndex = String(Math.round(100 - z * 40));
-        el.style.opacity = (0.35 + (1 - (z + 1) / 2) * 0.65).toFixed(2);
-        lines += '<line x1="' + cx + '" y1="' + cy + '" x2="' + px.toFixed(1) + '" y2="' + py.toFixed(1) + '" style="opacity:' + (0.08 + (1 - (z + 1) / 2) * 0.32).toFixed(2) + '"' + (el.classList.contains('desk') ? ' class="d"' : '') + '/>';
+        var t = pts[i].t + ry, z = Math.sin(t);           // z: -1 at the back (top), 1 at the front (bottom)
+        var px = cx + Math.cos(t) * Rx, py = cy + z * Ry;
+        var near = (z + 1) / 2;
+        el.style.transform = 'translate(' + (px - el.offsetWidth / 2).toFixed(1) + 'px,' + (py - el.offsetHeight / 2).toFixed(1) + 'px) scale(' + (0.8 + near * 0.25).toFixed(3) + ')';
+        el.style.zIndex = String(Math.round(60 + near * 40));
+        el.style.opacity = (0.62 + near * 0.38).toFixed(2);
+        lines += '<line x1="' + cx + '" y1="' + cy + '" x2="' + px.toFixed(1) + '" y2="' + py.toFixed(1) + '" style="opacity:' + (0.1 + near * 0.3).toFixed(2) + '"' + (el.classList.contains('desk') ? ' class="d"' : '') + '/>';
       });
       svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
       svg.innerHTML = lines;

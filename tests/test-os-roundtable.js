@@ -112,7 +112,7 @@ async function hit(kv, url, method, body, extra) {
   const page = fs.readFileSync(path.join(root, 'api/os/_client/roundtable.js'), 'utf8');
   const bundle = fs.readFileSync(path.join(root, 'api/os/index.js'), 'utf8');
   const core = fs.readFileSync(path.join(root, 'api/os/_client/core.js'), 'utf8');
-  check('the AI council page is in the app, under the AI tab next to AI models', /_client\/roundtable\.js/.test(bundle) && /views: \['harness', 'roundtable'\]/.test(core) && /OS\.startCouncil = function/.test(page) && /registerView\('roundtable'/.test(page));
+  check('the AI council page is in the app, with its own sidebar item right under AI', /_client\/roundtable\.js/.test(bundle) && /views: \['roundtable'\]/.test(core) && /label: 'AI council'/.test(core) && /OS\.startCouncil = function/.test(page) && /registerView\('roundtable'/.test(page));
   check('the page runs the seats side by side, then the chair, and offers another round', /Promise\.all\(seats\.map/.test(page) && /'\/chair'/.test(page) && /Another round/.test(page) && /OS\.plainText/.test(page));
   check('Hermes is in AI models and the AI bar', /id: 'hermes', label: 'Hermes'/.test(fs.readFileSync(path.join(root, 'api/os/_client/harness.js'), 'utf8')) && /id: 'hermes', label: 'Hermes'/.test(fs.readFileSync(path.join(root, 'api/ops/_os_data.js'), 'utf8')));
 

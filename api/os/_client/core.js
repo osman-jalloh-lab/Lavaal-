@@ -71,7 +71,8 @@
     { id: 'build', label: 'Build', icon: 'build', group: 'Today', views: ['build'] },
     { id: 'progress', label: 'Progress', icon: 'timer', group: 'Today', views: ['progress'] },
     { id: 'recap', label: 'End of day', icon: 'sunrise', group: 'Today', views: ['recap'] },
-    { id: 'chat', label: 'AI', icon: 'council', group: 'Work', views: ['harness', 'roundtable'], tabs: { harness: 'AI models', roundtable: 'AI council' } },
+    { id: 'chat', label: 'AI', icon: 'harness', group: 'Work', views: ['harness'] },
+    { id: 'aicouncil', label: 'AI council', icon: 'council', group: 'Work', views: ['roundtable'] },
     { id: 'inbox', label: 'Inbox', icon: 'inbox', group: 'Work', views: ['inbox'] },
     { id: 'calendar', label: 'Calendar', icon: 'timer', group: 'Work', views: ['calendar'] },
     { id: 'decisions', label: 'Decisions', icon: 'scale', group: 'Work', views: ['decisions'] },
@@ -90,7 +91,7 @@
   }
   // Phone tab bar: four sections, then "More" for the rest, so every section is reachable.
   var TABS = ['home', 'chat', 'build', 'decisions'];
-  var MORE = ['progress', 'recap', 'inbox', 'calendar', 'outreach', 'memory', 'agents', 'settings'];
+  var MORE = ['progress', 'recap', 'inbox', 'calendar', 'aicouncil', 'outreach', 'memory', 'agents', 'settings'];
 
   function readData() {
     var node = $('#os-data');
@@ -382,6 +383,7 @@
     var n = navItem(route.id);
     if (mounted && mounted.unmount) { try { mounted.unmount(); } catch (e) { /* ignore */ } }
     mounted = null;
+    var moved = cur !== route.id;
     cur = route.id;
     var sec = sectionOf(route.id);
     var tabLabel = sec.tabs && sec.tabs[route.id];
@@ -397,6 +399,8 @@
       return '<a href="#' + id + '"' + (id === route.id ? ' class="on" aria-current="page"' : '') + '>' + esc((sec.tabs && sec.tabs[id]) || navItem(id).label) + '</a>';
     }).join('') + '</nav>' : '';
     host.innerHTML = '<div class="fade">' + tabs + (view ? view.render(ctx) : placeholder(n)) + '</div>';
+    // A new page opens at its top: the scroll position of the page you left must not carry over (it hid the tabs).
+    if (moved) { host.scrollTop = 0; try { if (doc.scrollingElement) doc.scrollingElement.scrollTop = 0; } catch (e) { /* no scroll */ } }
     if (view) {
       mounted = view;
       if (view.mount) view.mount(host, ctx);
