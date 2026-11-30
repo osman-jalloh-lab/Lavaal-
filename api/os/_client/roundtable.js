@@ -37,7 +37,7 @@
     var body = seat.r1 ? '<div class="rt-text">' + esc(plain(seat.r1)) + '</div>' : seat.error ? '<p class="pm-why">' + esc(seat.error) + '</p>'
       : '<p class="rt-wait"><i class="lp-pulse" aria-hidden="true"></i>Thinking…</p>';
     var r2 = seat.r2 ? '<div class="rt-r2"><div class="bx-k">Round 2</div><div class="rt-text">' + esc(plain(seat.r2)) + '</div></div>' : '';
-    return '<article class="rt-seat" data-agent="' + esc(seat.agent || seat.harness || '') + '"><div class="rt-h"><b>' + esc(seat.label) + '</b><span>' + esc(seat.model || seat.harness || 'no model') + '</span></div>' + body + r2 + '</article>';
+    return '<article class="rt-seat" data-agent="' + esc(seat.agent || seat.harness || '') + '"><div class="rt-h"><b>' + (OS.logo ? OS.logo(seat.harness) : '') + esc(seat.label) + '</b><span>' + esc(seat.model || seat.harness || 'no model') + '</span></div>' + body + r2 + '</article>';
   }
   function sessionHtml(s) {
     if (!s) return '';

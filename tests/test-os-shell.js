@@ -159,6 +159,9 @@ async function call(area, extra) {
   check('talk.js stays same-origin to /ops Talk paths', /credentials: 'same-origin'/.test(talkSrc) && !/https?:\/\//.test(talkSrc.replace(/\/\*[\s\S]*?\*\//, '')) && /'\/ops\/ceo-bridge\/'/.test(talkSrc) && /'\/ops\/desk-talk\/'/.test(talkSrc));
   check('harness.js stays same-origin to /ops/harness/', /credentials(?:\s*:\s*|\s*=\s*)'same-origin'/.test(harnessSrc) && /'\/ops\/harness\/'/.test(harnessSrc) && !/https?:\/\//.test(harnessSrc.replace(/\/\*[\s\S]*?\*\//, '')));
 
+  const logoSrc = fs.readFileSync(path.join(root, 'api/os/_client/logos.js'), 'utf8');
+  check('agent logos: plain path drawings only (no script, handlers or links), credited, MIT', !/<script|\son[a-z]+=|href=|xlink/i.test(logoSrc) && /LobeHub Icons/.test(logoSrc) && /MIT/.test(logoSrc) && !/window\.fetch/.test(logoSrc) && /_client\/logos\.js/.test(fs.readFileSync(path.join(root, 'api/os/index.js'), 'utf8')));
+
   // 6. JSON embedding is inert.
   const hostile = embedJson({ t: '</script><script>alert(1)</script>' });
   check('embedded JSON cannot close its script tag', !hostile.includes('<'));
