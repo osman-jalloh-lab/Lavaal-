@@ -4,6 +4,7 @@ What landed on `main` in `osman-jalloh-lab/Lavaal-`, newest first. One line per 
 
 New lines are added by the `os-activity-log` GitHub Action, which opens a draft PR for each merge (it never writes to `main`). Earlier lines below were copied from `git log origin/main --merges` on 26 Nov 2026.
 
+- 29 Nov 2026, 8:35 PM CT · 1342528 · #199 · OS: real agent logos (Grok, DeepSeek, Hermes, Codex, OpenAI, Claude) on the team, AI bar and council
 - 29 Nov 2026, 8:32 PM CT · 9c7fc87 · #201 · Fix AI council chair: no temperature for Claude, fall back to the next chair, show the provider's reason
 - 29 Nov 2026, 8:32 PM CT · 0eccd75 · #198 · OS builds: See it (standalone preview + picture) and Live preview, instead of only the repo
 - 28 Nov 2026, 10:46 PM CT · a3173f5 · #191 · OS Progress: goals with steps fill their own %, plus What got done from the activity log
