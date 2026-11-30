@@ -379,7 +379,17 @@ function realAdapter({ env = process.env } = {}) {
       }
       await git(['add', '-A'], { cwd: work, timeout });
       const changed = await git(['diff', '--cached', '--quiet'], { cwd: work, timeout, accept: [1] });
-      if (changed.code !== 1) return { sha: '', prUrl: '', tests: 'passed; no changes', apiEquivalentUsd };
+      if (changed.code !== 1) {
+        // Nothing to commit, but the builder may have made the thing itself as a standalone page (a flyer, a poster):
+        // that is the result Osman asked for, so keep it, show it on the Build page and copy it to the Desktop.
+        if (!lifted.length) return { sha: '', prUrl: '', tests: 'passed; no changes', apiEquivalentUsd };
+        let shownOnly = [];
+        try { shownOnly = outputs.previews({ work: path.join(dir, 'previews'), files: lifted.map((f) => PREVIEW_DIR + '/' + f) }); } catch { shownOnly = []; }
+        let folderOnly = '';
+        try { folderOnly = outputs.saveLocal({ work: path.join(dir, 'previews'), files: lifted.map((f) => PREVIEW_DIR + '/' + f), root: outputs.outputsRoot(env), job, now: Date.now(), prUrl: '' }); if (folderOnly) say('stage', 'Saved a copy on your PC: ' + folderOnly); } catch { folderOnly = ''; }
+        say('stage', 'Made it as a page to look at; no code changed, so no PR');
+        return { sha: '', prUrl: '', tests: 'passed; no code changes', apiEquivalentUsd, madeOnly: true, previews: shownOnly, localFolder: folderOnly, made: [] };
+      }
       // What the builder added or changed (deleted files are not "made"), for the Desktop copy and the Build page.
       let made = [];
       try { made = (await git(['diff', '--cached', '--name-only', '--diff-filter=AMR'], { cwd: work, timeout })).out.split(/\r?\n/).filter(Boolean); } catch { made = []; }
@@ -661,6 +671,11 @@ async function tick({ env = process.env, fetchImpl = globalThis.fetch, adapter, 
       job.state = 'draft_opened';
       job.result = { sha: out.sha, prUrl: out.prUrl, verified: true, tests: out.tests, activity: logged ? line : '', draftOnly: true };
       await keepOutputs(job, out);
+    } else if (out && out.madeOnly && Array.isArray(out.previews) && out.previews.length) {
+      // Made without code changes (a flyer as a page): kept and shown, with no PR to open.
+      job.state = 'made';
+      job.result = { sha: '', prUrl: '', verified: false, tests: out.tests };
+      await keepOutputs(job, out);
     } else {
       job.state = out && !out.prUrl && !out.sha ? 'no_changes' : 'failed';
       job.result = { sha: '', prUrl: '', verified: false, tests: out ? out.tests : '', error: out && out.prUrl ? 'GitHub did not verify a draft PR at that sha' : '' };
@@ -688,8 +703,8 @@ async function tick({ env = process.env, fetchImpl = globalThis.fetch, adapter, 
     if (a.cleanup) { try { a.cleanup(); } catch { /* best effort */ } }
   }
   if (job.previewOf && job.state === 'failed') { try { await call(['DEL', builder.jobKey(env, job.previewOf) + ':preview']); } catch { /* expires */ } }
-  report(job.state === 'draft_opened' || job.state === 'preview_made' ? 'done' : job.state === 'no_changes' ? 'stage' : 'error',
-    job.state === 'preview_made' ? 'Preview made: open the build and press See it' : job.state === 'draft_opened' ? 'Draft PR opened and checked on GitHub' : job.state === 'no_changes' ? 'Finished with no changes to commit' : 'Stopped: ' + (job.result.error || 'the run failed'));
+  report(job.state === 'draft_opened' || job.state === 'preview_made' || job.state === 'made' ? 'done' : job.state === 'no_changes' ? 'stage' : 'error',
+    job.state === 'made' ? 'Made it: press See it on the Build page' : job.state === 'preview_made' ? 'Preview made: open the build and press See it' : job.state === 'draft_opened' ? 'Draft PR opened and checked on GitHub' : job.state === 'no_changes' ? 'Finished with no changes to commit' : 'Stopped: ' + (job.result.error || 'the run failed'));
   await log.flush();
   await save();
   return job;

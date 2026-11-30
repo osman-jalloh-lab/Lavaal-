@@ -319,8 +319,8 @@ async function advancePlan(env, fetchImpl, id, opts) {
       job.state = 'queued';
       await call(['SET', builder.jobKey(env, job.id), JSON.stringify(job)]);
     }
-    step.state = job.state === 'draft_opened' ? 'done' : job.state === 'held' ? 'waiting' : ['refused', 'failed', 'no_changes'].includes(job.state) ? 'failed' : job.state;
-    step.output = job.result && job.result.prUrl ? `Draft PR: ${job.result.prUrl}` : (job.result && job.result.error) || '';
+    step.state = job.state === 'draft_opened' || job.state === 'made' ? 'done' : job.state === 'held' ? 'waiting' : ['refused', 'failed', 'no_changes'].includes(job.state) ? 'failed' : job.state;
+    step.output = job.result && job.result.prUrl ? `Draft PR: ${job.result.prUrl}` : job.state === 'made' ? 'Made it as a page to look at (no code changes, so no PR). Press See it.' : (job.result && job.result.error) || '';
   }
 
   // A step left "running" by a call that never came back (the function was stopped) times out so it can be retried.
