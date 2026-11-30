@@ -586,7 +586,7 @@
 .os-root .ac-t{display:flex;flex-direction:column;min-width:0}.os-root .ac-t b{font-size:13px}
 .os-root .ac-t small{font-size:11.5px;color:var(--tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.os-root .ac-orb.busy{animation:none}}
-.os-root .hx-main .harness-meta{margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px}.os-root .hx-main .harness-setup{font-size:12.5px;padding:8px 10px}
+.os-root .hx-main .harness-meta{margin:0;font-size:12.5px;line-height:19px}.os-root .harness-meta .hx-k{margin-right:4px}.os-root .harness-meta .hx-more{display:inline}.os-root .harness-meta .hx-more summary{display:inline;cursor:pointer;color:var(--accent-ink,var(--accent));list-style:none}.os-root .harness-meta .hx-more summary::-webkit-details-marker{display:none}.os-root .harness-meta .hx-more[open] summary{display:none}.os-root .harness-meta .hx-more span{display:inline}.os-root .hx-main .harness-setup{font-size:12.5px;padding:8px 10px}
 
 /* ---- Motion pass (Claude Design Blueprint, hack 03). Only transform and opacity move; 150-300ms, ease-out. ---- */
 .os-root{--ease-out:cubic-bezier(.2,.7,.2,1);--t-fast:180ms;--t-med:260ms}
@@ -770,3 +770,69 @@
 .os-root .mk-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .os-root .mk-list{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px;font-size:12px}.os-root .mk-list code{overflow-wrap:anywhere}
 .os-root .mk-list a{color:var(--accent-ink,var(--accent));margin-left:6px}
+/* Progress: goal cards with steps, and what got done */
+.os-root .pg-count{margin:6px 0 0;font-size:12px;color:var(--muted)}
+.os-root .pg-steps{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px;font-size:13px}
+.os-root .pg-steps label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}.os-root .pg-steps input{margin-top:3px;accent-color:var(--accent)}
+.os-root .pg-steps input:checked+span{color:var(--muted);text-decoration:line-through}
+.os-root .pg-stepadd{display:flex;gap:6px;margin-top:8px}.os-root .pg-stepadd input{flex:1;min-width:0;padding:5px 9px;border-radius:var(--r-ctl);border:1px solid var(--edge);background:var(--bg);color:var(--text);font:inherit;font-size:12.5px}
+.os-root .pg-landed{margin-bottom:16px}.os-root .pg-landed ul{list-style:none;margin:0;padding:4px 16px 14px;display:grid;gap:6px;font-size:13px}
+.os-root .pg-landed li{display:grid;grid-template-columns:100px minmax(0,1fr);gap:10px}
+/* Outreach: what Osman sent, from Gmail */
+.os-root .sent-body{padding:4px 16px 16px}
+.os-root .sent-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px}
+.os-root .sent-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 12px;border-radius:var(--r-ctl);background:var(--bg)}
+.os-root .sent-row div{display:grid;gap:1px;min-width:0}.os-root .sent-row b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-root .sent-row p{grid-column:1/-1;margin:0;color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.os-root .sent-row time{font-size:11.5px;color:var(--muted);white-space:nowrap}
+/* AI council: the idea, three seats side by side in their agent colours, then the chair's plan */
+.os-root .rt{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media (max-width:980px){.os-root .rt{grid-template-columns:1fr}}
+.os-root .rt-main{display:grid;gap:16px;min-width:0}
+.os-root .rt-idea{padding:16px 18px}.os-root .rt-idea p{margin:4px 0 10px;font-size:14px}
+.os-root .rt-seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.os-root .rt-seat{border-radius:var(--r-lg,16px);box-shadow:var(--elev-0);padding:14px 16px;background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--ag,var(--line)) 14%,transparent),transparent 62%),var(--panel)}
+.os-root .rt-h{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}.os-root .rt-h b{color:var(--ag,var(--text))}.os-root .rt-h span{font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+.os-root .rt-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13.5px;line-height:21px}
+.os-root .rt-r2{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.os-root .rt-wait{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13px}
+.os-root .rt-plan{padding:18px 20px;box-shadow:var(--elev-2)}
+.os-root .rt-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.os-root .rt-list button{width:100%;text-align:left;padding:8px 10px;border-radius:var(--r-ctl);display:grid;gap:2px;font-size:13px}
+.os-root .rt-list button:hover{background:var(--hover)}.os-root .rt-list button.on{background:var(--accent-soft);color:var(--accent-ink)}
+.os-root .rt-list .dim{font-size:11.5px}
+/* Build page: the left column holds the composer and "Your builds" (fills the space beside the team panel) */
+.os-root .bx-main{display:grid;gap:16px;align-content:start;min-width:0}
+.os-root .bx-gallery{padding:18px}
+.os-root .gl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:6px}
+.os-root .gl-card{border-radius:var(--r-lg,16px);box-shadow:var(--elev-0);overflow:hidden;background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--ag,var(--line)) 12%,transparent),transparent 60%),var(--panel);display:grid}
+.os-root .gl-cover{display:grid;place-items:center;height:110px;background:var(--bg);overflow:hidden}
+.os-root .gl-cover img{width:100%;height:100%;object-fit:cover}
+.os-root .gl-type{font-size:12px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.os-root .gl-body{padding:10px 12px;display:grid;gap:3px;font-size:12.5px}.os-root .gl-body b{font-size:13px;line-height:18px}
+.os-root .gl-links{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px}.os-root .gl-links a{color:var(--accent-ink,var(--accent))}
+.os-root .bx-old{text-align:center;margin-top:6px}
+.os-root .px-answer{font-family:inherit}
+/* Agents in 3D: the team as a turning constellation around Jarvis */
+.os-root .a3d{padding:16px 18px;margin-bottom:16px;overflow:hidden}
+.os-root .a3d-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.os-root .a3d-stage{position:relative;height:clamp(300px,46vh,420px);margin-top:6px;border-radius:var(--r-lg,16px);background:radial-gradient(60% 60% at 50% 50%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 70%),var(--bg);cursor:grab;touch-action:none;user-select:none;outline:none}
+.os-root .a3d-stage:active{cursor:grabbing}.os-root .a3d-stage:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.os-root .a3d-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.os-root .a3d-lines line{stroke:var(--accent);stroke-width:1}.os-root .a3d-lines line.d{stroke:var(--muted)}
+.os-root .a3d-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:100;display:grid;justify-items:center;gap:2px;text-align:center;pointer-events:none}
+.os-root .a3d-orb{width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#bff3ff,var(--accent) 45%,#0b3a52);filter:drop-shadow(0 0 18px color-mix(in srgb,var(--accent) 55%,transparent));margin-bottom:4px}
+.os-root .a3d-core small{font-size:11px;color:var(--muted)}
+.os-root .a3d-node{position:absolute;left:0;top:0;display:grid;justify-items:center;gap:1px;padding:8px 12px;border-radius:12px;border:0;background:radial-gradient(120% 120% at 0% 0%,color-mix(in srgb,var(--ag,var(--line)) 22%,transparent),transparent 70%),var(--panel);box-shadow:var(--elev-1);color:var(--text);will-change:transform,opacity;white-space:nowrap}
+.os-root .a3d-node svg.logo{width:22px;height:22px;margin:0 0 3px}
+.os-root .a3d-node b{font-size:12.5px;color:var(--ag,var(--text))}.os-root .a3d-node small{font-size:10.5px;color:var(--muted)}
+.os-root .a3d-node.desk{cursor:pointer}.os-root .a3d-node.desk b{color:var(--text)}
+@media(max-width:759px){.os-root .a3d-stage{height:320px}}
+/* agent logos: the real provider marks, sized to the text they sit beside */
+.os-root svg.logo{width:1.05em;height:1.05em;flex:none;display:inline-block;vertical-align:-0.16em;margin-right:6px}
+.os-root .bx-agent b:has(svg.logo)::before{display:none}
+.os-root .aichip svg.logo{width:13px;height:13px;margin:0 4px 0 2px}
+.os-root .rt-h b{display:inline-flex;align-items:center}
+/* See it: the build's preview, front and centre */
+.os-root .mk-top{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.os-root .gl-links .gl-see{height:26px;padding:0 12px;color:#04131C}

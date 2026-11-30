@@ -4,6 +4,19 @@ What landed on `main` in `osman-jalloh-lab/Lavaal-`, newest first. One line per 
 
 New lines are added by the `os-activity-log` GitHub Action, which opens a draft PR for each merge (it never writes to `main`). Earlier lines below were copied from `git log origin/main --merges` on 26 Nov 2026.
 
+- 29 Nov 2026, 9:44 PM CT · b394a6c · #212 · OS builds: show what Osman asked, give visual builds the design file and skills, give Grok time to think
+- 29 Nov 2026, 9:29 PM CT · e8a6aab · #210 · OS builds: Make a preview for builds from before builds left previews
+- 29 Nov 2026, 9:11 PM CT · bb9ec04 · #208 · OS: AI council in the sidebar, pages open at the top, plain-text chat replies, full dated notes, 3D team without overlaps
+- 29 Nov 2026, 8:50 PM CT · 60254c0 · #206 · Jarvis remembers: saved memories and AI council plans at the start of every call, plus a recall tool
+- 29 Nov 2026, 8:37 PM CT · a98e0a6 · #200 · OS Agents: the team in 3D (Jarvis in the middle, agents and desks orbiting)
+- 29 Nov 2026, 8:35 PM CT · 1342528 · #199 · OS: real agent logos (Grok, DeepSeek, Hermes, Codex, OpenAI, Claude) on the team, AI bar and council
+- 29 Nov 2026, 8:32 PM CT · 9c7fc87 · #201 · Fix AI council chair: no temperature for Claude, fall back to the next chair, show the provider's reason
+- 29 Nov 2026, 8:32 PM CT · 0eccd75 · #198 · OS builds: See it (standalone preview + picture) and Live preview, instead of only the repo
+- 28 Nov 2026, 10:46 PM CT · a3173f5 · #191 · OS Progress: goals with steps fill their own %, plus What got done from the activity log
+- 28 Nov 2026, 10:41 PM CT · 749d410 · #189 · OS Outreach: show the emails Osman sent, from his Gmail Sent folder
+- 28 Nov 2026, 10:36 PM CT · 90788bd · #188 · OS: AI tab (AI models with Hermes + the AI council round table), desk chats under Agents, Money removed
+- 28 Nov 2026, 10:30 PM CT · 1b85a52 · #187 · OS Build: Your builds gallery, stopped and failed runs hidden, answers in plain language
+- 28 Nov 2026, 10:27 PM CT · 651fe72 · #186 · OS: four businesses (LAVAALL, LAVAALL Web, Starlink, SaloneHire); SaloneWorks folded into SaloneHire
 - 28 Nov 2026, 3:01 PM CT · 8095ddd · #184 · OS budget: name Hermes in the real-cost line
 - 28 Nov 2026, 2:48 PM CT · bee305a · #182 · OS: add Hermes (hosted on OpenRouter) as the fifth agent, billed at its real cost
 - 28 Nov 2026, 2:40 PM CT · 4b6f1cd · #179 · OS builds: Desktop copy of what each build made + What it made on the Build page

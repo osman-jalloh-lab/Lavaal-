@@ -2,12 +2,12 @@
    The orb starts a WebRTC call with OpenAI Realtime using a short-lived secret from /ops/voice/session
    (the real key stays on the server). OpenAI only listens and speaks: anything real goes through the
    ask_os tool, answered here by /ops/harness/chat with the model OS.routeAsk picks, and navigate opens
-   OS pages. Nothing starts until the founder taps the orb. No audio or transcript is stored. */
+   OS pages; recall reads what Osman saved and what the AI council decided (/ops/os/recall). Nothing starts until the founder taps the orb. No audio or transcript is stored. */
 (function () {
   'use strict';
   var OS = window.OS;
   var esc = OS.esc;
-  var VIEWS = ['home', 'build', 'progress', 'recap', 'inbox', 'calendar', 'saved', 'talk', 'harness', 'decisions', 'outreach', 'spend', 'notes', 'brain', 'desks', 'routines', 'council', 'settings'];
+  var VIEWS = ['home', 'build', 'progress', 'recap', 'inbox', 'calendar', 'saved', 'talk', 'harness', 'decisions', 'outreach', 'notes', 'brain', 'desks', 'routines', 'council', 'roundtable', 'settings'];
 
   var pc = null, dc = null, mic = null, audio = null, live = false, busy = false;
   var you = '', jarvis = '';
@@ -24,11 +24,12 @@
     if (panel) panel.hidden = !live && state !== 'error';
   }
 
-  function post(url, body) {
+  function post(url, body) { return request('POST', url, body); }
+  function request(method, url, body) {
     return window.fetch(url, {
-      method: 'POST', credentials: 'same-origin',
+      method: method, credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(body || {})
+      body: method === 'GET' ? undefined : JSON.stringify(body || {})
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) { return { ok: res.ok, status: res.status, body: data || {} }; });
     });
@@ -58,6 +59,21 @@
         var text = r.ok ? (r.body.ask ? r.body.ask + ' Say it again with the business name.' : (r.body.reply || 'It came back empty.')) : (r.body.message || r.body.error || 'The OS could not answer (HTTP ' + r.status + ').');
         toolResult(callId, text);
       }).catch(function () { toolResult(callId, 'The OS could not be reached.'); });
+      return;
+    }
+    if (name === 'ask_council') {
+      var idea = String(args.idea || '').slice(0, 4000);
+      if (!idea.trim()) { toolResult(callId, 'I need the idea first.'); return; }
+      if (OS.startCouncil) { OS.startCouncil(idea); toolResult(callId, 'The AI council has the idea and is debating it on the AI council page. The plan will be there in about a minute.'); }
+      else toolResult(callId, 'The AI council page is not available.');
+      return;
+    }
+    if (name === 'recall') {
+      var topic = String(args.topic || '').slice(0, 300);
+      setState('thinking', 'Remembering…');
+      request('GET', '/ops/os/recall?q=' + encodeURIComponent(topic)).then(function (r) {
+        toolResult(callId, r.ok ? (r.body.text || 'Nothing found.') : 'My memory is not reachable right now (HTTP ' + r.status + ').');
+      }).catch(function () { toolResult(callId, 'My memory is not reachable right now.'); });
       return;
     }
     if (name === 'save_memory') {

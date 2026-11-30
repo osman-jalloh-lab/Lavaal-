@@ -11,7 +11,8 @@
     { id: 'codex', label: 'ChatGPT (Codex)' },
     { id: 'claude', label: 'Claude' },
     { id: 'deepseek', label: 'DeepSeek' },
-    { id: 'grok', label: 'Grok' }
+    { id: 'grok', label: 'Grok' },
+    { id: 'hermes', label: 'Hermes' }
   ];
   var CLAUDE_MODELS = [
     { id: 'sonnet', label: 'Sonnet' },
@@ -109,7 +110,7 @@
                 '<small class="dim" id="harness-model-note"></small>' +
               '</label>' +
             '</div>' +
-            '<p class="harness-meta dim" id="harness-meta"></p>' +
+            '<div class="harness-meta dim" id="harness-meta"></div>' +
             '<div class="harness-setup" id="harness-setup"></div>' +
             '<div class="harness-thread" id="harness-thread" aria-live="polite"></div>' +
             '<form class="harness-composer hx-comp" id="harness-form">' +
@@ -171,12 +172,20 @@
         }).join('');
       }
 
-      function metaLine(proj) {
-        if (!proj) return 'No project in this group.';
-        var bits = [];
-        if (proj.summary) bits.push(proj.summary);
-        else if (proj.status) bits.push(proj.status);
-        return bits.join(' ');
+      // The business notes, in full: the date they were written goes up front as a label (they are notes from that
+      // day, not live status), the first sentence shows, and the rest opens with "Show all".
+      function metaHtml(proj) {
+        if (!proj) return '<p class="dim">No project in this group.</p>';
+        var text = String(proj.summary || proj.status || '').trim();
+        if (!text) return '';
+        var m = /^(\d{1,2} [A-Z][a-z]{2} \d{4})(?: \([^)]*\))?:\s*/.exec(text);
+        var label = m ? 'Notes from ' + m[1] : 'Notes';
+        if (m) text = text.slice(m[0].length);
+        var cut = text.search(/[.;](\s|$)/);
+        var first = cut > 0 && cut < text.length - 2 ? text.slice(0, cut + 1) : text;
+        var rest = first.length < text.length ? text.slice(first.length).trim() : '';
+        return '<span class="hx-k">' + esc(label) + '</span> ' + esc(first) +
+          (rest ? ' <details class="hx-more"><summary>Show all</summary><span>' + esc(rest) + '</span></details>' : '');
       }
 
       function setupHtml() {
@@ -234,6 +243,22 @@
         }).join('') || '<p class="note">No projects in this business.</p>';
       }
 
+      // Replies read as plain text: no ** or __, no # headings, no --- lines, no bullet dashes. Numbered steps keep their numbers.
+      function chatText(t) {
+        return String(t || '')
+          .replace(/^\s*```[a-z]*\s*$/gim, '')
+          .replace(/\*\*|__/g, '')
+          .replace(/(^|[^*\w])\*(?!\s)([^*\n]+?)\*(?!\w)/g, '$1$2')
+          .replace(/`([^`\n]*)`/g, '$1')
+          .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+          .replace(/^\s*[-*_]{3,}\s*$/gm, '')
+          .replace(/^(\s*)[-*•–—]\s+/gm, '$1')
+          .replace(/\s+[—–]\s+/g, ': ')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim();
+      }
+      OS.chatText = chatText;
+
       function bubble(msg) {
         var who = msg.role === 'user' ? 'You' : (msg.harness === 'codex' ? 'ChatGPT' : (msg.harness || 'Assistant'));
         var u = msg.role !== 'user' && msg.usage;
@@ -241,7 +266,8 @@
           ? '<small class="dim">Reported tokens: ' + esc(u.inputTokens == null ? '?' : u.inputTokens) + ' in / ' + esc(u.outputTokens == null ? '?' : u.outputTokens) + ' out · Cost not available</small>'
           : '';
         if (msg.role !== 'user' && typeof msg.model === 'string' && msg.model) who += ' · ' + msg.model;
-        return '<div class="harness-msg harness-msg-' + esc(msg.role) + '"><small class="dim">' + esc(who) + '</small><div>' + esc(msg.text || '') + '</div>' + count + '</div>';
+        var body = msg.role === 'user' ? (msg.text || '') : chatText(msg.text);
+        return '<div class="harness-msg harness-msg-' + esc(msg.role) + '"><small class="dim">' + esc(who) + '</small><div>' + esc(body) + '</div>' + count + '</div>';
       }
 
       function drawThread(messages, pending) {
@@ -332,7 +358,7 @@
 
       function refresh() {
         drawList();
-        if (meta) meta.textContent = metaLine(currentProject());
+        if (meta) meta.innerHTML = metaHtml(currentProject());
         if (executeBtn) executeBtn.disabled = !currentProject() || currentProject().name !== 'lavaall';
         renderSetup();
         if (tab === 'chat') loadHistory();
@@ -499,7 +525,7 @@
       if (biz !== 'all' && groupEl.querySelector('option[value="' + biz + '"]')) { groupEl.value = biz; fillProjects(); }
       renderSetup();
       drawList();
-      if (meta) meta.textContent = metaLine(currentProject());
+      if (meta) meta.innerHTML = metaHtml(currentProject());
       loadHistory();
       // A question from Home's "Ask anything": open Chat, pick the routed model, fill the request. Sending stays a click.
       var ask = OS.takeAsk ? OS.takeAsk() : null;

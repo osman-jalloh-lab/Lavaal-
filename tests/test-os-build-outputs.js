@@ -102,7 +102,64 @@ const req = (url, method, body) => ({ url, method, headers: { accept: 'applicati
     await builder.handleBuilder(fileReq(`job=${out.id}&n=1`), js, { env, fetchImpl: kv.fetchImpl, session: FOUNDER });
     check('only page, image, PDF and text types are ever served', js.statusCode === 404);
   }
+  // 5. See it (29 Nov 2026: "when it builds it, I could actually click and see what I need, not just the repo").
+  {
+    const job = { objective: 'Build a flyer for the SaloneHire launch', repo: 'osman-jalloh-lab/saloneworks', branch: 'os-build/x' };
+    check('the builder is asked for a standalone preview of anything visual, kept out of the PR', /os-previews\/<short-name>\.html/.test(runner.promptFor(job)) && /no template tags, no scripts/.test(runner.promptFor(job)) && /will not be committed/.test(runner.promptFor(job)));
+    const w = fs.mkdtempSync(path.join(os.tmpdir(), 'os-lift-'));
+    fs.mkdirSync(path.join(w, 'work', 'os-previews'), { recursive: true });
+    fs.writeFileSync(path.join(w, 'work', 'os-previews', 'flyer.html'), '<h1>Flyer</h1>');
+    fs.writeFileSync(path.join(w, 'work', 'os-previews', 'run.js'), 'x');
+    const got = runner.liftPreviews(path.join(w, 'work'), path.join(w, 'out'));
+    check('previews are lifted out of the checkout (never committed); only pages and images', got.join() === 'flyer.html' && !fs.existsSync(path.join(w, 'work', 'os-previews')) && fs.existsSync(path.join(w, 'out', 'os-previews', 'flyer.html')));
+    fs.rmSync(w, { recursive: true, force: true });
+    const calls = [];
+    const gh = async (e) => { calls.push(e); return /statuses/.test(e) ? [{ state: 'success', environment_url: 'https://lavaal-git-x-osman14.vercel.app' }] : [{ id: 7 }]; };
+    check('a website build gets its live Vercel preview from GitHub', (await runner.livePreview('osman-jalloh-lab/Lavaal-', 'a'.repeat(40), gh, { tries: 1 })) === 'https://lavaal-git-x-osman14.vercel.app');
+    const bad = async (e) => (/statuses/.test(e) ? [{ state: 'success', environment_url: 'javascript:alert(1)' }] : [{ id: 7 }]);
+    check('only an https preview link is ever kept', (await runner.livePreview('osman-jalloh-lab/Lavaal-', 'a'.repeat(40), bad, { tries: 1, wait: async () => {} })) === '');
+    const pf = require(path.join(root, 'scripts/os-runner/platform.js'));
+    const edge = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+    check('on Windows the picture is taken with Edge (or Chrome) already on the PC', pf.browserPath({ 'ProgramFiles(x86)': 'C:\\Program Files (x86)' }, { platform: 'win32', exists: (p) => p === edge }) === edge && pf.resolveBin(edge, { platform: 'win32' }).cmd === edge);
+    const src = fs.readFileSync(path.join(root, 'scripts/os-runner/index.js'), 'utf8');
+    check('the picture is taken with scripts off, a throwaway profile, and a 30 s limit', /scriptEnabled=false/.test(src) && /--user-data-dir=\$\{profile\}/.test(src) && /timeout: 30000/.test(src));
+  }
+  // 6. Make a preview for a build from before builds left previews (29 Nov 2026: old builds still opened the repo).
+  {
+    const kv = fakeKv();
+    const env = { KV_REST_API_URL: 'https://kv.test', KV_REST_API_TOKEN: 't', OS_RUNNER_ENABLED: '1', OS_BUILDER_MONTHLY_CAP_USD: '50', OS_RUNNER_CODEX_BILLING: 'plan' };
+    const hitB = async (url, body, session) => { const res = mockRes(); await builder.handleBuilder(req(url, 'POST', body), res, { env, fetchImpl: kv.fetchImpl, session: session === undefined ? FOUNDER : session }); return { res, out: JSON.parse(res.body || '{}') }; };
+    await hitB('/ops/os/builder/approve', { repo: 'osman-jalloh-lab/saloneworks', branch: 'os-build/flyer-old', objective: 'Build a launch flyer.' });
+    const sha = 'd'.repeat(40);
+    const old = await runner.tick({ env, fetchImpl: kv.fetchImpl, adapter: {
+      async execute(j, t, start) { await start(); return { sha, prUrl: 'https://github.com/osman-jalloh-lab/saloneworks/pull/91', tests: 'passed', made: ['templates/flyer.html'], previews: [{ path: 'notes.txt', type: 'text/plain', size: 2, data: 'aGk=' }] }; },
+      async githubGet() { return { draft: true, state: 'open', merged: false, head: { ref: 'os-build/flyer-old', sha, repo: { full_name: 'osman-jalloh-lab/saloneworks' } }, base: { ref: 'main' } }; },
+      async recordActivity() { return true; }, cleanup() {} } });
+    check('an old build has no preview to see', old.state === 'draft_opened' && !old.result.outputs.some((o) => /^os-previews\//.test(o.path)));
+    const stranger = await hitB('/ops/os/builder/preview', { job_id: old.id }, { email: 'drake@example.com' });
+    const nojob = await hitB('/ops/os/builder/preview', { job_id: 'job-00000000-0000-0000-0000-000000000000' });
+    check('only Osman can ask, and only for a real finished build', stranger.res.statusCode === 403 && nojob.res.statusCode === 404);
+    const mk = await hitB('/ops/os/builder/preview', { job_id: old.id });
+    const again = await hitB('/ops/os/builder/preview', { job_id: old.id });
+    const pj = JSON.parse(kv.store.get(builder.jobKey(env, mk.out.job_id)));
+    check('Make a preview queues one preview-only job on the same branch, with its own approval; a second click reuses it', mk.res.statusCode === 201 && again.out.job_id === mk.out.job_id && again.out.already === true && pj.previewOf === old.id && pj.branch === 'os-build/flyer-old' && pj.repo === 'osman-jalloh-lab/saloneworks' && /^Preview only, no code changes: Build a launch flyer\./.test(pj.objective) && pj.approvalId);
+    check('the preview job tells the builder to change nothing and draw what the branch built', /Do not change, fix or add anything/.test(runner.promptFor(pj, ['templates/flyer.html'])) && /templates\/flyer\.html/.test(runner.promptFor(pj, ['templates/flyer.html'])) && /os-previews\/<short-name>\.html/.test(runner.promptFor(pj)));
+    let pushed = false;
+    const done = await runner.tick({ env, fetchImpl: kv.fetchImpl, adapter: {
+      async execute(j, t, start) { await start(); return { sha: '', prUrl: '', previewOnly: true, tests: 'not run (preview only)', previews: [{ path: 'os-previews/flyer.png', type: 'image/png', size: 4, data: 'iVBORw==' }, { path: 'os-previews/flyer.html', type: 'text/html', size: 14, data: Buffer.from('<h1>Flyer</h1>').toString('base64') }] }; },
+      async githubGet() { pushed = true; return null; }, async recordActivity() { pushed = true; return true; }, cleanup() {} } });
+    const src = JSON.parse(kv.store.get(builder.jobKey(env, old.id)));
+    check('the preview lands on the old build: picture and page first, its own files kept, nothing pushed', done.state === 'preview_made' && !pushed && src.state === 'draft_opened' && src.result.prUrl === 'https://github.com/osman-jalloh-lab/saloneworks/pull/91'
+      && src.result.outputs.map((o) => o.path).join() === 'os-previews/flyer.png,os-previews/flyer.html,notes.txt' && src.result.outputs[0].n === 1 && src.result.outputs[2].n === 0
+      && JSON.parse(kv.store.get(builder.outputKey(env, old.id, 2))).type === 'text/html');
+    check('once made, the build can ask again later (the pending mark is cleared)', !kv.store.has(builder.jobKey(env, old.id) + ':preview'));
+    const ofPreview = await hitB('/ops/os/builder/preview', { job_id: done.id });
+    check('a preview job itself cannot be previewed', ofPreview.res.statusCode === 404);
+    const pg = fs.readFileSync(path.join(root, 'api/os/_client/build.js'), 'utf8');
+    check('the Build page offers Make a preview on old builds, shows it is making one, and no longer sends the cover to the repo', /data-mkprev="/.test(pg) && /builderApi\('POST', '\/preview', \{ job_id:/.test(pg) && /Making a preview…/.test(pg) && !/r\.previewUrl \|\| r\.prUrl \|\| '#'/.test(pg));
+  }
   const page = fs.readFileSync(path.join(root, 'api/os/_client/build.js'), 'utf8');
+  check('the Build page puts See it and Live preview first, before the file list and the PR', /gl-see/.test(page) && /See it/.test(page) && /Live preview/.test(page) && /os-previews/.test(page));
   check('the Build page shows "What it made" with Open links and the PC folder', /What it made/.test(page) && /\/ops\/os\/builder\/file\?job=/.test(page) && /Copy on your PC/.test(page));
   check('the page still makes exactly one fetch call', (page.match(/window\.fetch\(/g) || []).length === 1);
 

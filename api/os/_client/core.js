@@ -59,10 +59,10 @@
     { id: 'routines', label: 'Routines', icon: 'timer', hint: 'G R', key: 'r', about: 'Schedules, last runs and health.', src: 'routines' },
     { id: 'notes', label: 'Notes', icon: 'notes', hint: 'G N', key: 'n', about: 'Founder notes.', src: 'notes' },
     { id: 'brain', label: 'Brain', icon: 'brain', hint: 'G B', key: 'b', about: 'How desks, rules, skills, routines and decisions connect.', src: 'desks' },
-    { id: 'council', label: 'AI Council', icon: 'council', hint: 'G C', key: 'c', about: 'Drafter and reviewer rounds, read from stored records.', src: 'council' },
-    { id: 'spend', label: 'Money', icon: 'spend', hint: 'G S', key: 's', about: 'AI spend from real records.', src: 'spend' },
+    { id: 'council', label: 'Review rounds', icon: 'council', hint: 'G C', key: 'c', about: 'Drafter and reviewer rounds, read from stored records.', src: 'council' },
+    { id: 'roundtable', label: 'AI council', icon: 'council', hint: 'G X', key: 'x', about: 'Bring a new business or idea: a market scout, an operator and a skeptic debate it, then a chair writes the plan.', src: null },
     { id: 'settings', label: 'Settings', icon: 'settings', hint: 'G ,', key: ',', about: 'Connection status. Names only, never values.', src: 'settings' },
-    { id: 'harness', label: 'AI models', icon: 'harness', hint: 'G A', key: 'a', about: 'Type a request to Codex, Claude, or DeepSeek for a project. Gemini is off.', src: 'harness' }
+    { id: 'harness', label: 'AI models', icon: 'harness', hint: 'G A', key: 'a', about: 'Type a request to ChatGPT, Claude, DeepSeek, Grok or Hermes for a project. Gemini is off.', src: 'harness' }
   ];
   // Sidebar sections, grouped like an agentic OS: each section opens its first view, and a section with several
   // views shows them as tabs. Every view keeps its own route (#talk, #brain, ...), so old links still work.
@@ -71,14 +71,14 @@
     { id: 'build', label: 'Build', icon: 'build', group: 'Today', views: ['build'] },
     { id: 'progress', label: 'Progress', icon: 'timer', group: 'Today', views: ['progress'] },
     { id: 'recap', label: 'End of day', icon: 'sunrise', group: 'Today', views: ['recap'] },
-    { id: 'chat', label: 'Chat', icon: 'council', group: 'Work', views: ['talk', 'harness'], tabs: { talk: 'Desks', harness: 'AI models' } },
+    { id: 'chat', label: 'AI', icon: 'harness', group: 'Work', views: ['harness'] },
+    { id: 'aicouncil', label: 'AI council', icon: 'council', group: 'Work', views: ['roundtable'] },
     { id: 'inbox', label: 'Inbox', icon: 'inbox', group: 'Work', views: ['inbox'] },
     { id: 'calendar', label: 'Calendar', icon: 'timer', group: 'Work', views: ['calendar'] },
     { id: 'decisions', label: 'Decisions', icon: 'scale', group: 'Work', views: ['decisions'] },
     { id: 'outreach', label: 'Outreach', icon: 'send', group: 'Work', views: ['outreach'] },
-    { id: 'money', label: 'Money', icon: 'spend', group: 'Business', views: ['spend'] },
     { id: 'memory', label: 'Memory', icon: 'brain', group: 'Knowledge', views: ['saved', 'notes', 'brain'], tabs: { saved: 'Saved', notes: 'Notes', brain: 'Graph' } },
-    { id: 'agents', label: 'Agents', icon: 'users', group: 'Knowledge', views: ['desks', 'routines', 'council'], tabs: { desks: 'Desks', routines: 'Routines', council: 'AI Council' } },
+    { id: 'agents', label: 'Agents', icon: 'users', group: 'Knowledge', views: ['desks', 'talk', 'routines', 'council'], tabs: { desks: 'Desks', talk: 'Desk chats', routines: 'Routines', council: 'Review rounds' } },
     { id: 'settings', label: 'Settings', icon: 'settings', group: 'System', views: ['settings'] }
   ];
   function sectionOf(viewId) {
@@ -91,7 +91,7 @@
   }
   // Phone tab bar: four sections, then "More" for the rest, so every section is reachable.
   var TABS = ['home', 'chat', 'build', 'decisions'];
-  var MORE = ['progress', 'recap', 'inbox', 'calendar', 'outreach', 'money', 'memory', 'agents', 'settings'];
+  var MORE = ['progress', 'recap', 'inbox', 'calendar', 'aicouncil', 'outreach', 'memory', 'agents', 'settings'];
 
   function readData() {
     var node = $('#os-data');
@@ -127,18 +127,23 @@
   var BUSINESSES = [
     { id: 'all', label: 'All businesses' },
     { id: 'lavaall', label: 'LAVAALL' },
-    { id: 'saloneworks', label: 'SaloneWorks' },
-    { id: 'salonehire', label: 'SaloneHire' }
+    { id: 'web', label: 'LAVAALL Web' }
   ];
+  // Osman, 28 Nov 2026: four businesses (LAVAALL, LAVAALL Web, his private group, SaloneHire). SaloneWorks is SaloneHire's codebase, not a business of its own, so a group
+  // or an old item called saloneworks belongs to SaloneHire.
+  var SAME_AS = { saloneworks: 'salonehire', 'salone-works': 'salonehire' };
   ((OS.data.harness && OS.data.harness.groups) || []).forEach(function (g) {
     var id = String(g && g.id || '');
-    if (/^[a-z0-9-]{2,40}$/.test(id) && !BUSINESSES.some(function (b) { return b.id === id; })) BUSINESSES.push({ id: id, label: String(g.label || id) });
+    if (SAME_AS[id]) return;
+    if (/^[a-z0-9-]{2,40}$/.test(id) && id !== 'salonehire' && !BUSINESSES.some(function (b) { return b.id === id; })) BUSINESSES.push({ id: id, label: String(g.label || id) });
   });
+  // Private groups (from the server data, never named in shipped code) sit before SaloneHire, which comes last.
+  BUSINESSES.push({ id: 'salonehire', label: 'SaloneHire' });
   // Which business a Build item or goal belongs to, from its project id.
-  var BUSINESS_OF = { 'lavaall-os': 'lavaall', website: 'lavaall', agents: 'lavaall', lavaall: 'lavaall', saloneworks: 'saloneworks', salonehire: 'salonehire' };
+  var BUSINESS_OF = { 'lavaall-os': 'lavaall', website: 'lavaall', agents: 'lavaall', lavaall: 'lavaall', saloneworks: 'salonehire', 'salone-works': 'salonehire', salonehire: 'salonehire' };
   BUSINESSES.forEach(function (b) { if (b.id !== 'all' && !BUSINESS_OF[b.id]) BUSINESS_OF[b.id] = b.id; });
   var business = 'all';
-  try { var saved = localStorage.getItem('os-business'); if (saved && BUSINESS_OF[saved] || saved === 'all') business = saved || 'all'; } catch (e) { /* default */ }
+  try { var saved = localStorage.getItem('os-business'); if (SAME_AS[saved]) saved = SAME_AS[saved]; if (saved && BUSINESS_OF[saved] || saved === 'all') business = saved || 'all'; } catch (e) { /* default */ }
   OS.businesses = BUSINESSES;
   OS.businessOf = function (project) { return BUSINESS_OF[project] || 'lavaall'; };
   OS.business = function () { return business; };
@@ -156,7 +161,7 @@
   // ---- Ask anything: route a question to the best ready model, then open AI models with it filled in ----
   // Simple, visible rules (no extra model call): code work -> Codex, quick text jobs -> DeepSeek (cheapest),
   // news and X/trends -> Grok, everything else -> Claude. A model whose key is missing is skipped.
-  var ASK_ORDER = ['claude', 'codex', 'deepseek', 'grok'];
+  var ASK_ORDER = ['claude', 'codex', 'deepseek', 'hermes', 'grok'];
   OS.routeAsk = function (text) {
     var t = String(text || '');
     var pick = /\b(code|coding|bug|fix|refactor|pr|pull request|deploy|build|test|tests|function|api|repo|github|script)\b/i.test(t) ? 'codex'
@@ -185,7 +190,7 @@
     if (!status.length) return '';
     return status.map(function (s) {
       var ok = s.state === 'ready';
-      return '<a class="aichip' + (ok ? ' ok' : '') + '" href="#harness" title="' + esc(s.label + ': ' + (s.detail || s.state)) + '"><i aria-hidden="true"></i>' + esc(s.label.split(' ')[0]) +
+      return '<a class="aichip' + (ok ? ' ok' : '') + '" href="#harness" title="' + esc(s.label + ': ' + (s.detail || s.state)) + '"><i aria-hidden="true"></i>' + (OS.logo ? OS.logo(s.id) : '') + esc(s.label.split(' ')[0]) +
         '<span class="sr">' + (ok ? ' connected' : ' not connected') + '</span></a>';
     }).join('');
   };
@@ -378,6 +383,7 @@
     var n = navItem(route.id);
     if (mounted && mounted.unmount) { try { mounted.unmount(); } catch (e) { /* ignore */ } }
     mounted = null;
+    var moved = cur !== route.id;
     cur = route.id;
     var sec = sectionOf(route.id);
     var tabLabel = sec.tabs && sec.tabs[route.id];
@@ -393,6 +399,8 @@
       return '<a href="#' + id + '"' + (id === route.id ? ' class="on" aria-current="page"' : '') + '>' + esc((sec.tabs && sec.tabs[id]) || navItem(id).label) + '</a>';
     }).join('') + '</nav>' : '';
     host.innerHTML = '<div class="fade">' + tabs + (view ? view.render(ctx) : placeholder(n)) + '</div>';
+    // A new page opens at its top: the scroll position of the page you left must not carry over (it hid the tabs).
+    if (moved) { host.scrollTop = 0; try { if (doc.scrollingElement) doc.scrollingElement.scrollTop = 0; } catch (e) { /* no scroll */ } }
     if (view) {
       mounted = view;
       if (view.mount) view.mount(host, ctx);

@@ -5,7 +5,7 @@
   var OS = window.OS;
   var esc = OS.esc;
   var HORIZONS = [{ id: 'week', label: 'This week' }, { id: 'month', label: 'This month' }, { id: 'quarter', label: 'This quarter' }];
-  var PROJECTS = { lavaall: 'LAVAALL', saloneworks: 'SaloneWorks', salonehire: 'SaloneHire' };
+  var PROJECTS = { lavaall: 'LAVAALL', salonehire: 'SaloneHire' };
   // Other businesses come from the server's project groups (OS.businesses); then Personal and Other.
   (OS.businesses || []).forEach(function (b) { if (b.id !== 'all' && !PROJECTS[b.id]) PROJECTS[b.id] = b.label; });
   PROJECTS.personal = 'Personal';
@@ -38,12 +38,41 @@
 
   // ---- Progress ----
   function bar(p) { return '<div class="pg-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + p + '"><i style="width:' + p + '%"></i></div>'; }
+  // A goal is a card: its %, a bar, and its steps. With steps the % counts itself (3 of 5 done is 60%); without, the
+  // +10 and -10 buttons set it by hand.
   function goalRow(g) {
+    var steps = Array.isArray(g.steps) ? g.steps : [];
+    var doneN = steps.filter(function (s) { return s.done; }).length;
+    var list = steps.length ? '<ul class="pg-steps">' + steps.map(function (s, i) {
+      return '<li><label><input type="checkbox" data-tick="' + i + '"' + (s.done ? ' checked' : '') + '> <span>' + esc(s.text) + '</span></label></li>';
+    }).join('') + '</ul>' : '';
+    var manual = steps.length ? '' : '<button type="button" class="btn" data-step="-10" aria-label="Less progress">−10</button><button type="button" class="btn" data-step="10" aria-label="More progress">+10</button>';
     return '<div class="pg-goal' + (g.done ? ' done' : '') + '" data-id="' + esc(g.id) + '">' +
       '<div class="pg-top"><span class="tag">' + esc(PROJECTS[g.project] || g.project) + '</span><span class="pg-title">' + esc(g.title) + '</span><span class="pg-pct num">' + g.progress + '%</span></div>' +
       bar(g.progress) +
-      '<div class="pg-acts"><button type="button" class="btn" data-step="-10" aria-label="Less progress">−10</button><button type="button" class="btn" data-step="10" aria-label="More progress">+10</button>' +
-      '<button type="button" class="btn" data-done="1">' + (g.done ? 'Reopen' : 'Done') + '</button><button type="button" class="btn" data-del="1" aria-label="Delete goal">Delete</button></div></div>';
+      (steps.length ? '<p class="pg-count">' + doneN + ' of ' + steps.length + ' steps done</p>' : '') + list +
+      (steps.length < 12 ? '<form class="pg-stepadd" data-addstep="1"><input maxlength="120" placeholder="Add a step" aria-label="Add a step to ' + esc(g.title) + '"><button class="btn" type="submit">Add</button></form>' : '') +
+      '<div class="pg-acts">' + manual +
+      (steps.length ? '' : '<button type="button" class="btn" data-done="1">' + (g.done ? 'Reopen' : 'Done') + '</button>') + '<button type="button" class="btn" data-del="1" aria-label="Delete goal">Delete</button></div></div>';
+  }
+
+  // What actually landed: the newest merges from the activity log (docs/os/knowledge/ACTIVITY.md, in the shared memory).
+  function landed() {
+    var files = (OS.data.knowledge && OS.data.knowledge.files) || [];
+    var act = files.filter(function (f) { return /ACTIVITY\.md$/.test(f.path); })[0];
+    if (!act) return [];
+    return String(act.text || '').split('\n').map(function (l) {
+      var m = /^- (\d{1,2} \w{3} \d{4}), [^·]*· \w+ · (#\d+|\S+) · (.+)$/.exec(l.trim());
+      return m ? { day: m[1], pr: m[2], title: m[3].replace(/\s·\s.*$/, '') } : null;
+    }).filter(Boolean);
+  }
+  function landedHtml() {
+    var rows = landed();
+    if (!rows.length) return '';
+    var week = Date.now() - 7 * 86400000;
+    var thisWeek = rows.filter(function (r) { var t = Date.parse(r.day); return t && t >= week; }).length;
+    return '<section class="card pg-landed"><div class="ch"><h3>What got done</h3><div class="r"><span class="num">' + thisWeek + '</span><span class="dim">&nbsp;this week</span></div></div>' +
+      '<ul>' + rows.slice(0, 8).map(function (r) { return '<li><span class="dim">' + esc(r.day) + '</span><span>' + esc(r.title) + '</span></li>'; }).join('') + '</ul></section>';
   }
   function progressBody() {
     if (!state) return '<div class="card empty"><b>Loading your goals…</b></div>';
@@ -57,7 +86,7 @@
   OS.registerView('progress', {
     render: function () {
       return '<div class="ph"><div><h1>Progress</h1><p>Your goals for the week, month and quarter. Ask anything and Jarvis can steer toward them.</p></div></div>' +
-        (OS.launchesHtml ? OS.launchesHtml() : '') +
+        (OS.launchesHtml ? OS.launchesHtml() : '') + landedHtml() +
         '<form class="card pg-add" id="pg-add" autocomplete="off">' +
           '<label class="sr" for="pg-title">New goal</label><input id="pg-title" maxlength="160" placeholder="Add a goal, for example: launch SaloneHire in Freetown" required />' +
           '<label class="sr" for="pg-horizon">When</label><select id="pg-horizon">' + HORIZONS.map(function (h) { return '<option value="' + h.id + '">' + esc(h.label) + '</option>'; }).join('') + '</select>' +
@@ -77,6 +106,26 @@
         var t = root.querySelector('#pg-title');
         OS.saved.op({ op: 'goal.upsert', goal: { title: t.value, horizon: root.querySelector('#pg-horizon').value, project: root.querySelector('#pg-project').value, progress: 0 } })
           .then(function () { t.value = ''; if (msg) msg.textContent = 'Goal added.'; }).catch(fail);
+      });
+      // Steps: add one, or tick one off (the server recounts the %).
+      host.addEventListener('submit', function (e) {
+        var f = e.target.closest ? e.target.closest('[data-addstep]') : null;
+        if (!f) return;
+        e.preventDefault();
+        var row = f.closest('.pg-goal'), s = OS.saved.get(), input = f.querySelector('input');
+        var g = s && s.goals.filter(function (x) { return x.id === row.getAttribute('data-id'); })[0];
+        if (!g || !input.value.trim()) return;
+        OS.saved.op({ op: 'goal.upsert', goal: Object.assign({}, g, { steps: (g.steps || []).concat([{ text: input.value.trim(), done: false }]) }) }).catch(fail);
+      });
+      host.addEventListener('change', function (e) {
+        var box = e.target.closest ? e.target.closest('[data-tick]') : null;
+        if (!box) return;
+        var row = box.closest('.pg-goal'), s = OS.saved.get();
+        var g = s && s.goals.filter(function (x) { return x.id === row.getAttribute('data-id'); })[0];
+        if (!g) return;
+        var i = Number(box.getAttribute('data-tick'));
+        var steps = (g.steps || []).map(function (st, n) { return n === i ? { text: st.text, done: box.checked } : st; });
+        OS.saved.op({ op: 'goal.upsert', goal: Object.assign({}, g, { steps: steps }) }).catch(fail);
       });
       host.addEventListener('click', function (e) {
         var row = e.target.closest ? e.target.closest('.pg-goal') : null;

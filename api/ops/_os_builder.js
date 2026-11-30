@@ -6,6 +6,8 @@
 // opens a DRAFT pull request at most. Nothing in this harness merges, deploys, or touches DNS.
 //
 // POST /ops/os/builder/approve  { repo, branch, objective }  -> { job_id, approval_id, state: 'queued' }
+// POST /ops/os/builder/preview  { job_id }  -> a preview-only job for a build made before builds left previews: the box
+//      opens that build's branch, the builder draws one standalone preview, and nothing is committed or pushed.
 // GET  /ops/os/builder                                         -> { jobs: [...] }   (latest 20; a job that ran has progress: [...])
 // POST /ops/os/builder/answer   { job_id, rid, decision, answers? } -> Osman's answer to one card of a running build
 'use strict';
@@ -111,7 +113,7 @@ function progressKey(env, id) { return jobKey(env, id) + ':progress'; }
 // A file a build made, kept for the Build page's "What it made" list (scripts/os-runner/outputs.js).
 function outputKey(env, id, n) { return jobKey(env, id) + ':file:' + n; }
 const OUTPUT_TYPES = ['text/html', 'image/svg+xml', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'text/plain'];
-const PROGRESS_STATES = ['running', 'needs_you', 'draft_opened', 'no_changes', 'failed'];
+const PROGRESS_STATES = ['running', 'needs_you', 'draft_opened', 'no_changes', 'failed', 'preview_made'];
 
 // Cards: while a Claude build runs, the runner may park the job as 'needs_you' with job.ask = { rid, kind, tool,
 // detail, questions, expiresAt }. kind 'approval' asks to allow one tool call once; kind 'question' is Claude asking
@@ -152,7 +154,7 @@ function routeOf(req) {
   const area = String((Array.isArray(q.area) ? q.area[0] : q.area) || '').replace(/^\/+|\/+$/g, '');
   const p = String(req.url || '').split('?')[0].replace(/^\/+|\/+$/g, '').replace(/^ops\//, '');
   const r = area || p;
-  return ['os/builder', 'os/builder/approve', 'os/builder/budget', 'os/builder/answer', 'os/builder/file'].includes(r) ? r : '';
+  return ['os/builder', 'os/builder/approve', 'os/builder/budget', 'os/builder/answer', 'os/builder/file', 'os/builder/preview'].includes(r) ? r : '';
 }
 
 async function handleBuilder(req, res, opts) {
@@ -257,6 +259,31 @@ async function handleBuilder(req, res, opts) {
     if (method !== 'POST') { json(res, 405, { error: 'method_not_allowed' }); return true; }
     if (!approvals.isApprover(session.email)) { json(res, 403, { error: 'approver_not_allowed' }); return true; }
     const body = readBody(req) || {};
+    if (route === 'os/builder/preview') {
+      const srcId = String(body.job_id || '');
+      let src = null;
+      try { src = /^job-[a-f0-9-]{36}$/.test(srcId) ? JSON.parse(await approvals.command(env, fetchImpl, ['GET', jobKey(env, srcId)]) || 'null') : null; } catch { src = null; }
+      if (!src || src.state !== 'draft_opened' || !src.result || src.previewOf) { json(res, 404, { error: 'build_not_found' }); return true; }
+      const srcExec = validBuilder(src.executor || 'codex', src.executor === 'claude' ? String(src.model || 'sonnet') : '') ? (src.executor || 'codex') : 'codex';
+      const p2 = { repo: src.repo, branch: src.branch, objective: `Preview only, no code changes: ${String(src.objective || '')}`.slice(0, MAX_OBJECTIVE), executor: srcExec, model: srcExec === 'claude' ? String(src.model || 'sonnet') : '' };
+      if (!REPOS.includes(p2.repo) || !validBranch(p2.branch)) { json(res, 400, { error: 'build_not_previewable' }); return true; }
+      // One preview at a time per build: a second click while one is waiting is a no-op.
+      const pendKey = jobKey(env, srcId) + ':preview';
+      const pending = await approvals.command(env, fetchImpl, ['GET', pendKey]);
+      if (pending) { json(res, 200, { job_id: pending, state: 'queued', already: true }); return true; }
+      const h2 = approvals.requestHash(p2);
+      const m2 = await approvals.mintApproval(env, fetchImpl, session, { action: 'code_run', requestHash: h2, summary: p2.objective.slice(0, 120) }, now);
+      if (m2.status !== 201) { json(res, m2.status, m2.body); return true; }
+      const id2 = 'job-' + crypto.randomUUID();
+      const u2 = await approvals.consumeApproval(env, fetchImpl, { id: m2.body.approval_id, action: 'code_run', requestHash: h2, consumer: 'code_run:' + id2 }, now);
+      if (!u2.ok) { json(res, u2.status, { error: u2.error }); return true; }
+      const job2 = Object.assign({ id: id2, approvalId: m2.body.approval_id, state: 'queued', createdAt: new Date(now).toISOString(), result: null, previewOf: srcId }, p2);
+      await approvals.command(env, fetchImpl, ['SET', jobKey(env, id2), JSON.stringify(job2), 'NX']);
+      await approvals.command(env, fetchImpl, ['SET', pendKey, id2, 'EX', 6 * 3600]);
+      await approvals.command(env, fetchImpl, ['LPUSH', queueKey(env), id2]);
+      json(res, 201, { job_id: id2, state: 'queued', preview_of: srcId });
+      return true;
+    }
     const executor = String(body.executor || 'codex');
     const model = executor === 'claude' ? String(body.model || 'sonnet') : '';
     const payload = { repo: String(body.repo || ''), branch: String(body.branch || ''), objective: String(body.objective || '').trim(), executor, model };
