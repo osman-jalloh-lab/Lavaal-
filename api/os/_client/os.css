@@ -818,3 +818,6 @@
 .os-root .bx-agent b:has(svg.logo)::before{display:none}
 .os-root .aichip svg.logo{width:13px;height:13px;margin:0 4px 0 2px}
 .os-root .rt-h b{display:inline-flex;align-items:center}
+/* See it: the build's preview, front and centre */
+.os-root .mk-top{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.os-root .gl-links .gl-see{height:26px;padding:0 12px;color:#04131C}

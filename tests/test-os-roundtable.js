@@ -85,11 +85,23 @@ async function hit(kv, url, method, body, extra) {
   const ch = await hit(kv, '/ops/os/council/chair', 'POST', { id: s.id }, { runHarness: provider });
   check('the chair writes the plan: verdict, agreement, five steps, cheapest test, open questions', ch.out.session.state === 'done' && /says/.test(ch.out.session.chair.plan) && /Verdict/.test(seen[0].prompt.system) && /first five steps/.test(seen[0].prompt.system) && /cheapest test/.test(seen[0].prompt.system) && /Open questions/.test(seen[0].prompt.system));
 
+  // 5b. A chair that is refused fast hands over to the next chair with a key, and the reason is kept.
+  const st2 = (await hit(kv, '/ops/os/council/start', 'POST', { idea: 'A second idea for the chair test' })).out.session;
+  await hit(kv, '/ops/os/council/seat', 'POST', { id: st2.id, seat: 'scout', round: 1 }, { runHarness: provider });
+  const refuse = async (harness, model, prompt) => (harness === 'claude' ? { error: 'provider_http_400', detail: 'temperature: not supported for this model' } : provider(harness, model, prompt));
+  const ch2 = (await hit(kv, '/ops/os/council/chair', 'POST', { id: st2.id }, { runHarness: refuse })).out.session;
+  check('a Claude refusal does not sink the plan: Hermes chairs instead', ch2.state === 'done' && ch2.chair.harness === 'hermes' && /hermes/.test(ch2.chair.plan));
+  const allNo = async () => ({ error: 'provider_http_400', detail: 'temperature: not supported for this model' });
+  const st3 = (await hit(kv, '/ops/os/council/start', 'POST', { idea: 'A third idea where every chair fails' })).out.session;
+  await hit(kv, '/ops/os/council/seat', 'POST', { id: st3.id, seat: 'scout', round: 1 }, { runHarness: provider });
+  const ch3 = (await hit(kv, '/ops/os/council/chair', 'POST', { id: st3.id }, { runHarness: allNo })).out.session;
+  check('when every chair fails, the error names both and says why', /Claude/.test(ch3.chair.error) && /Hermes/.test(ch3.chair.error) && /temperature: not supported/.test(ch3.chair.error) && ch3.state !== 'done');
+
   // 6. Real cost, nothing else.
   const spent = Number(kv.store.get(builder.monthKey(ENV, Date.now())) || 0);
   check('every council call is charged at its real cost (Hermes at what OpenRouter billed)', spent > 0 && Number(kv.store.get(costs.detailKey(ENV, 'chat_real', Date.now()))) === spent);
   const list = await hit(kv, '/ops/os/council', 'GET');
-  check('past ideas are listed, newest first', list.out.sessions.length === 1 && list.out.sessions[0].id === s.id);
+  check('past ideas are listed, newest first', list.out.sessions.length === 3 && list.out.sessions[2].id === s.id && list.out.sessions[0].id === st3.id);
   const src = fs.readFileSync(path.join(root, 'api/ops/_os_council.js'), 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   check('the council never sends, posts, merges or deploys', !/sendMessage|gmail|\/merge\b|vercel\s+deploy|code_run/i.test(src));
 

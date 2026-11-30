@@ -418,15 +418,17 @@ async function callClaude(fetchImpl, env, key, model, prompt) {
     body: JSON.stringify({
       model,
       max_tokens: MAX_OUTPUT_TOKENS,
-      temperature: 0.2,
+      // No temperature: newer Claude models (Sonnet 5.5, Opus 4.7 and later) refuse any non-default value with a 400.
       // The system prompt is the stable part of every run: cache it.
       system: [{ type: 'text', text: prompt.system, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: prompt.user }],
     }),
   });
   if (!res.ok) {
-    const err = typeof res.body === 'object' ? JSON.stringify(res.body).slice(0, 400) : String(res.body).slice(0, 400);
-    return { error: `provider_http_${res.status}`, detail: 'The provider rejected this request. Check the configured model, permissions, and provider status.' };
+    // Anthropic says why in error.message; keep a short, single-line copy so a 400 is not a mystery.
+    const why = res.body && typeof res.body === 'object' && res.body.error && typeof res.body.error.message === 'string'
+      ? res.body.error.message.replace(/\s+/g, ' ').replace(/sk-[A-Za-z0-9_-]+/g, '[key]').slice(0, 160) : '';
+    return { error: `provider_http_${res.status}`, detail: why || 'The provider rejected this request. Check the configured model, permissions, and provider status.' };
   }
   try {
     const text = (res.body.content || []).map((p) => p.text || '').join('');
