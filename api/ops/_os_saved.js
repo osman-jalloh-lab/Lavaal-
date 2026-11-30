@@ -147,4 +147,4 @@ async function handleSaved(req, res, opts) {
 
 function resetSaved() { memoryStore = null; }
 
-module.exports = { HORIZONS, PROJECTS, apply, cleanGoal, handleSaved, isSavedRequest, keyFor, normalize, resetSaved };
+module.exports = { HORIZONS, PROJECTS, apply, cleanGoal, handleSaved, isSavedRequest, keyFor, normalize, readSaved, resetSaved };
