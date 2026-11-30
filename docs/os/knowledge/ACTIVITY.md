@@ -4,6 +4,7 @@ What landed on `main` in `osman-jalloh-lab/Lavaal-`, newest first. One line per 
 
 New lines are added by the `os-activity-log` GitHub Action, which opens a draft PR for each merge (it never writes to `main`). Earlier lines below were copied from `git log origin/main --merges` on 26 Nov 2026.
 
+- 29 Nov 2026, 9:11 PM CT · bb9ec04 · #208 · OS: AI council in the sidebar, pages open at the top, plain-text chat replies, full dated notes, 3D team without overlaps
 - 29 Nov 2026, 8:50 PM CT · 60254c0 · #206 · Jarvis remembers: saved memories and AI council plans at the start of every call, plus a recall tool
 - 29 Nov 2026, 8:37 PM CT · a98e0a6 · #200 · OS Agents: the team in 3D (Jarvis in the middle, agents and desks orbiting)
 - 29 Nov 2026, 8:35 PM CT · 1342528 · #199 · OS: real agent logos (Grok, DeepSeek, Hermes, Codex, OpenAI, Claude) on the team, AI bar and council
