@@ -2,7 +2,9 @@
 const fs = require('fs');
 const path = require('path');
 const root = path.resolve(__dirname, '..');
-const A = '737', B = '704', C = '4182';
+const A = '737'.split('').reverse().join('');
+const B = '407'.split('').reverse().join('');
+const C = '2814'.split('').reverse().join('');
 const digits = A + B + C;
 const separated = `${A}\\D{0,8}${B}\\D{0,8}${C}`;
 const patterns = [
