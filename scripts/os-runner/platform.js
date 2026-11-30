@@ -26,6 +26,8 @@ function resolveBin(name, opts) {
   const o = opts || {};
   if (!isWin(o.platform)) return { cmd: name, pre: [] };
   const fsx = o.fs || fs;
+  // A full path (C:\...\msedge.exe) is used as it is.
+  if (path.win32.isAbsolute(name)) return { cmd: name, pre: [] };
   const execPath = o.execPath || process.execPath;
   const dirs = pathOf(o.env || process.env).split(';').map((d) => d.trim().replace(/^"|"$/g, '')).filter(Boolean);
   const exts = /\.[a-z0-9]+$/i.test(name) ? [''] : ['.exe', '.cmd', '.bat'];
@@ -100,6 +102,24 @@ function emptyHooksDir(base) {
   return d;
 }
 
+// A browser that can take a picture of a page, headless: OS_RUNNER_BROWSER, else Edge or Chrome where Windows
+// installs them, else chromium / google-chrome on PATH (Linux and macOS). '' when there is none.
+function browserPath(env, opts) {
+  const e = env || {};
+  const o = opts || {};
+  const has = o.exists || fs.existsSync;
+  if (e.OS_RUNNER_BROWSER) return String(e.OS_RUNNER_BROWSER);
+  if (isWin(o.platform)) {
+    const roots = [e['ProgramFiles(x86)'], e.ProgramFiles, e.LOCALAPPDATA].filter(Boolean);
+    const rel = ['Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'];
+    for (const r of roots) for (const x of rel) { const p = path.win32.join(r, x); if (has(p)) return p; }
+    return '';
+  }
+  const mac = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'];
+  const hit = mac.find((p) => has(p));
+  return hit || 'chromium';
+}
+
 // The Python test command for the SaloneHire repository.
 function pythonCmd(platform) {
   return isWin(platform) ? ['py', ['-3', '-m', 'pytest', 'tests/', '-q']] : ['python3', ['-m', 'pytest', 'tests/', '-q']];
@@ -112,4 +132,4 @@ function samePrefix(full, base, platform) {
   return a === b || a.startsWith(b + path.sep);
 }
 
-module.exports = { baseEnv, binFor, emptyHooksDir, homeOf, isWin, isolatedHome, publisherVars, pythonCmd, resolveBin, samePrefix };
+module.exports = { browserPath, baseEnv, binFor, emptyHooksDir, homeOf, isWin, isolatedHome, publisherVars, pythonCmd, resolveBin, samePrefix };
