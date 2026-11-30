@@ -131,6 +131,15 @@ async function load(call, env, id) {
   return s;
 }
 
+// The newest council sessions with their seats and plan (for Jarvis's memory). Empty when the store is off.
+async function recentSessions(env, fetchImpl, limit) {
+  const call = (args) => approvals.command(env, fetchImpl, args);
+  let ids = [];
+  try { ids = await call(['LRANGE', indexKey(env), 0, Math.max(0, Math.min(MAX_SESSIONS, Number(limit) || 10) - 1)]); } catch { return []; }
+  const all = await Promise.all((Array.isArray(ids) ? ids : []).map((id) => load(call, env, id).catch(() => null)));
+  return all.filter(Boolean);
+}
+
 async function handleCouncil(req, res, opts) {
   const route = routeOf(req);
   if (!route) return false;
@@ -223,4 +232,4 @@ async function handleCouncil(req, res, opts) {
   }
 }
 
-module.exports = { CHAIR_HARNESSES, SEATS, chairPrompt, handleCouncil, pickHarness, routeOf, seatPrompt };
+module.exports = { CHAIR_HARNESSES, SEATS, chairPrompt, handleCouncil, pickHarness, recentSessions, routeOf, seatPrompt };
