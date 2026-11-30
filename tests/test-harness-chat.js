@@ -218,6 +218,10 @@ async function run() {
       ok.res.statusCode === 200 && ok.res.body.reply === 'Sonnet plan for SaloneHire.'
       && Array.isArray(sent.system) && sent.system[0].cache_control && sent.system[0].cache_control.type === 'ephemeral'
       && sent.max_tokens === 2048);
+    check('Claude requests send no temperature (Sonnet 5.5 and newer refuse one with a 400)', !('temperature' in sent));
+    const refused = await chat.runHarness('claude', 'claude-sonnet-5-5', { system: 's', user: 'u' }, { ANTHROPIC_API_KEY: FAKE_ANTHROPIC },
+      async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'temperature: not supported for this model' } }) }));
+    check('a Claude 400 keeps the provider\'s short reason, never the key', refused.error === 'provider_http_400' && /temperature: not supported/.test(refused.detail) && !dumpHas(refused, FAKE_ANTHROPIC));
   }
 
   {
