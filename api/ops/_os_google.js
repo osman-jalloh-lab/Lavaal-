@@ -120,7 +120,7 @@ function routeOf(req) {
   const area = String((Array.isArray(q.area) ? q.area[0] : q.area) || '').replace(/^\/+|\/+$/g, '');
   const pathOnly = String(req.url || '').split('?')[0].replace(/^\/+|\/+$/g, '').replace(/^api\/ops\/?/, '').replace(/^ops\//, '');
   const r = area || pathOnly;
-  return ['os/google/connect', 'os/gmail/callback', 'os/google/status', 'os/google/disconnect', 'os/calendar', 'os/calendar/event', 'os/gmail/draft'].includes(r) ? r : '';
+  return ['os/google/connect', 'os/gmail/callback', 'os/google/status', 'os/google/disconnect', 'os/calendar', 'os/calendar/event', 'os/calendar/sources', 'os/gmail/draft'].includes(r) ? r : '';
 }
 
 function client(env) {
@@ -295,6 +295,37 @@ async function handleOsGoogle(req, res, opts) {
       tokenCache = null;
       await clearStatus(env, fetchImpl);
       json(res, 200, { ok: true, connected: false });
+      return true;
+    }
+
+    // Which calendars the OS reads (Osman only). GET lists them; POST { op: 'add', id, label } adds a Google calendar
+    // shared with the connected account (its ID is usually the mailbox address); POST { op: 'remove', index } drops one.
+    // The connected account's own calendar is always kept. Nothing is read from Google here.
+    if (route === 'os/calendar/sources') {
+      if (!require('./_approvals').isApprover(session.email)) { json(res, 403, { error: 'approver_not_allowed' }); return true; }
+      const current = await sources(env, fetchImpl);
+      const view = (list) => list.map((x) => (x.id ? { id: x.id, label: x.label, type: 'google' } : { ics: x.ics, label: x.label, type: 'ics' }));
+      if (method === 'GET') { json(res, 200, { sources: view(current) }); return true; }
+      if (method !== 'POST') { json(res, 405, { error: 'method_not_allowed' }); return true; }
+      if (!kvOn(env)) { json(res, 503, { error: 'store_unavailable', message: 'The store is not set up, so the calendar list cannot be saved.' }); return true; }
+      const b = readBody(req) || {};
+      let next = current.slice();
+      if (b.op === 'add') {
+        const id = String(b.id || '').trim().toLowerCase();
+        const label = clip(String(b.label || '').trim(), 24);
+        if (!/^[a-z0-9._%+-]{1,100}@[a-z0-9.-]{1,100}\.[a-z]{2,24}$|^[a-z0-9._%@#+-]{1,200}$/.test(id) || id === 'primary') { json(res, 400, { error: 'calendar_id_invalid', message: 'Use the calendar\'s ID: for a mailbox, its email address.' }); return true; }
+        if (!label) { json(res, 400, { error: 'label_missing', message: 'Give the calendar a short name, like SaloneHire.' }); return true; }
+        if (next.some((x) => x.id === id)) { json(res, 409, { error: 'already_added', message: 'That calendar is already in the list.' }); return true; }
+        if (next.length >= 8) { json(res, 409, { error: 'too_many', message: 'Up to 8 calendars.' }); return true; }
+        next.push({ id, label });
+      } else if (b.op === 'remove') {
+        const i = Number(b.index);
+        if (!Number.isInteger(i) || i < 0 || i >= next.length || next[i].id === 'primary') { json(res, 400, { error: 'cannot_remove', message: 'The connected account\'s own calendar always stays.' }); return true; }
+        next.splice(i, 1);
+      } else { json(res, 400, { error: 'op_invalid' }); return true; }
+      if (!next.some((x) => x.id === 'primary')) next.unshift({ id: 'primary', label: 'LAVAALL' });
+      await kv(['SET', extraKey(env, SOURCES_KEY), JSON.stringify(next)], env, fetchImpl);
+      json(res, 200, { ok: true, sources: view(await sources(env, fetchImpl)) });
       return true;
     }
 

@@ -120,9 +120,10 @@ async function call(w, route, req, extra) {
   const calHtml = OS.calendarBody();
   check('calendar events are escaped and unsafe links dropped', !/<script>x/.test(calHtml) && !/javascript:/.test(calHtml));
   check('Calendar is a section under Work', OS.sectionOf('calendar').group === 'Work');
-  check('Home calendar card: connect prompt, escaped events, at most five', /Connect Google to see your calendar here/.test(OS.homeCalendarHtml(null, null, false))
+  check('Home calendar card: connect prompt, escaped events, a three-day grid (even when empty), at most five coming up', /Connect Google to see your calendar here/.test(OS.homeCalendarHtml(null, null, false))
     && !/<img/.test(OS.homeCalendarHtml([{ title: '<img src=x>', start: '2026-11-27T15:00:00Z' }]))
-    && (OS.homeCalendarHtml(Array.from({ length: 9 }, () => ({ title: 'x', start: '2026-11-27T15:00:00Z' }))).match(/cal-row/g) || []).length === 5);
+    && (OS.homeCalendarHtml(Array.from({ length: 9 }, () => ({ title: 'x', start: new Date(Date.now() + 3600000).toISOString() }))).match(/class="cal-row"/g) || []).length === 5
+    && /class="hm-cal"><div class="cal-grid"/.test(OS.homeCalendarHtml([])) && (OS.homeCalendarHtml([]).match(/class="cal-col/g) || []).length === 3);
 
   const failed = results.filter((r) => !r.pass);
   results.forEach((r) => console.log(`${r.pass ? 'PASS' : 'FAIL'} ${r.name}`));
